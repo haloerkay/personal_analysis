@@ -98,7 +98,8 @@ personal_analysis/
 | 状态 | 项目 |
 | :--- | :--- |
 | **已实测（2026-12-19）** | 仓库结构与隐私扫描（`validate_repo.py`）、离线回归验收（`test_acceptance.py`：首采 / 重复 0 新增 / 仅时间变更不误报正文变更 / >400 字正文修订置顶“内容变更待核实” / 单错误页退出 2 / 合法空 feed 单列 / 部分失败标覆盖不全 / 非法参数退出 2）、Worker 载荷判定单测、15 个公开源与 OKX 公开列表接口的本地连通性 |
-| **待验证 / 未实测** | **手机锁屏通知**、**ChatGPT / Gemini 定时任务实际触发与额度消耗**、**GitHub 云端 RSS 手动工作流（`rss-digest.yml`）**、Gemini 定时功能入口（聊天 10 vs 独立 Tasks 10/50）、学生订阅在 AI Studio Billing 的真实额度、券商/OKX App 行情提醒、真实公开交易员身份与 `uniqueCode` 核实（本地私有进行） |
+| **已实测** | [云端 RSS 手动采集](https://github.com/haloerkay/personal_analysis/actions/workflows/rss-digest.yml) 已验证报告上传与下载。工作流成功只代表至少一个来源可用，请查看报告中的信源覆盖。HTTP 采集支持 gzip，传输及解压后的单源上限均为 16 MiB。 |
+| **待验证 / 未实测** | **手机锁屏通知**、**ChatGPT / Gemini 定时任务实际触发与额度消耗**、Gemini 定时功能入口（聊天 10 vs 独立 Tasks 10/50）、学生订阅在 AI Studio Billing 的真实额度、券商/OKX App 行情提醒、真实公开交易员身份与 `uniqueCode` 核实（本地私有进行） |
 | **尚未部署** | Cloudflare Workers + D1、飞书/Telegram/Bark 自动推送、Gemini API 自动调用、Obsidian 私有知识库同步 |
 
 ---

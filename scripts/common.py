@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import html
+import io
 import json
 import re
 import sqlite3
@@ -17,6 +19,7 @@ from pathlib import Path
 from typing import Iterable
 
 CST = timezone(timedelta(hours=8))
+MAX_FEED_BYTES = 16 * 1024 * 1024
 ATOM_NS = "{http://www.w3.org/2005/Atom}"
 RDF_NS = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
 RSS1_NS = "{http://purl.org/rss/1.0/}"
@@ -94,12 +97,27 @@ def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _read_bounded(stream) -> bytes:
+    data = stream.read(MAX_FEED_BYTES + 1)
+    if len(data) > MAX_FEED_BYTES:
+        raise ValueError("HTTP feed exceeds 16 MiB size limit")
+    return data
+
+
 def fetch_raw_bytes(target: str, user_agent: str, timeout: int = 12) -> bytes:
     parsed = urllib.parse.urlsplit(target)
     if parsed.scheme in {"http", "https"}:
         req = urllib.request.Request(target, headers={"User-Agent": user_agent})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
+            encoding = resp.headers.get("Content-Encoding", "").strip().lower()
+            raw = _read_bounded(resp)
+        # urllib leaves HTTP gzip decoding to the caller. Some feeds omit the header.
+        if encoding in {"gzip", "x-gzip"} or raw.startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=io.BytesIO(raw), mode="rb") as stream:
+                return _read_bounded(stream)
+        if encoding not in {"", "identity"}:
+            raise ValueError(f"Unsupported HTTP content encoding: {encoding}")
+        return raw
     if parsed.scheme == "file":
         return Path(urllib.request.url2pathname(parsed.path)).read_bytes()
     return Path(target).read_bytes()

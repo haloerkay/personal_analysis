@@ -29,5 +29,6 @@
 ## 三、三态验证清单
 
 - **已实测**：见 README「已实测」及 `config/sources.json`（含被排除的 4 个 401/403/404 链接）。
-- **待验证 / 未实测**：**手机锁屏通知**、**ChatGPT/Gemini 定时任务实际触发**、**云端 RSS 手动工作流（`rss-digest.yml`）**、AI Studio Billing 实际额度、行情 App 盘前盘后范围、本地私有核实的交易员身份（如有）。
+- [云端 RSS 手动采集](https://github.com/haloerkay/personal_analysis/actions/workflows/rss-digest.yml) 已验证报告上传与下载。工作流成功只代表至少一个来源可用，请查看报告中的信源覆盖。HTTP 采集支持 gzip，传输及解压后的单源上限均为 16 MiB。
+- **待验证 / 未实测**：**手机锁屏通知**、**ChatGPT/Gemini 定时任务实际触发**、AI Studio Billing 实际额度、行情 App 盘前盘后范围、本地私有核实的交易员身份（如有）。
 - **尚未部署**：`workers/` 骨架、飞书/Telegram/Bark 自动推送、自动调用 Gemini API、Obsidian Private 仓库同步。

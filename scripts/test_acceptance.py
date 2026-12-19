@@ -9,15 +9,21 @@ Verifies:
 6. Valid empty RSS feed fixture exits 0 and is explicitly reported as a legal empty feed.
 7. Partial failure (1 valid feed + 1 HTML error page) exits 0 and marks report as "覆盖不全".
 8. Invalid CLI options (--limit-per-source out of range, unknown --only ID) exit with code 2.
+9. HTTP gzip feeds decode before parsing, including a response with no encoding header.
 """
 
 from __future__ import annotations
 
+import gzip
+import io
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
+
+from common import fetch_raw_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
 FETCH = ROOT / "scripts" / "fetch_digest.py"
@@ -134,6 +140,14 @@ def main() -> int:
         r8c = run_fetch(["--only", "nonexistent_source_id", "--limit-per-source", "5"])
         assert r8a.returncode == 2 and r8b.returncode == 2 and r8c.returncode == 2, (r8a.returncode, r8b.returncode, r8c.returncode)
         print("[PASS] 8. Invalid --limit-per-source and unknown --only rejected with exit code 2")
+
+    xml = V1.read_bytes()
+    for body, encoding in [(xml, "identity"), (gzip.compress(xml), "gzip"), (gzip.compress(xml), "")]:
+        response = io.BytesIO(body)
+        response.headers = {"Content-Encoding": encoding}
+        with patch("urllib.request.urlopen", return_value=response):
+            assert fetch_raw_bytes("https://example.com/news.xml", "test") == xml
+    print("[PASS] 9. Plain and gzip HTTP feeds return the same XML")
 
     print("\nALL OFFLINE ACCEPTANCE & REGRESSION CHECKS PASSED.")
     return 0
