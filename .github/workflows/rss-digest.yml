@@ -1,0 +1,46 @@
+name: Manual Public RSS Digest (Dry Run / Ephemeral)
+
+on:
+  workflow_dispatch:
+    inputs:
+      only_sources:
+        description: "Comma-separated source IDs from config/sources.json"
+        required: false
+        default: "techmeme,openai_news,deepmind_blog,nvidia_news,sec_ant"
+      limit_per_source:
+        description: "Max items per feed"
+        required: false
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch public RSS digest (ephemeral, no cross-run dedup)
+        run: |
+          python scripts/fetch_digest.py \
+            --only "${{ inputs.only_sources }}" \
+            --limit-per-source "${{ inputs.limit_per_source }}" \
+            --ephemeral \
+            --out reports/live/github-digest.md \
+            --json-out reports/live/github-digest.json
+
+      - name: Upload digest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-rss-digest
+          path: |
+            reports/live/github-digest.md
+            reports/live/github-digest.json
+          retention-days: 7

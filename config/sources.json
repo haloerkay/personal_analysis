@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "verified_on": "2026-12-19",
+  "user_agent": "personal-analysis-bot/0.1 (public-research-digest; contact: maintainer@example.com)",
+  "notes": "All enabled feeds returned HTTP 200 during live verification on 2026-12-19. Cloud runner reachability may differ from local networks.",
+  "sources": [
+    { "id": "techmeme", "name": "Techmeme", "url": "https://www.techmeme.com/feed.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
+    { "id": "hackernews", "name": "Hacker News (150+ pts)", "url": "https://hnrss.org/frontpage?points=150", "tier": 2, "category": "discovery", "format": "rss", "enabled": true },
+    { "id": "openai_news", "name": "OpenAI News", "url": "https://openai.com/news/rss.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
+    { "id": "deepmind_blog", "name": "Google DeepMind Blog", "url": "https://deepmind.google/blog/rss.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
+    { "id": "hf_blog", "name": "Hugging Face Blog", "url": "https://huggingface.co/blog/feed.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
+    { "id": "github_blog", "name": "GitHub Blog", "url": "https://github.blog/feed/", "tier": 2, "category": "ai_tech", "format": "rss", "enabled": true },
+    { "id": "arxiv_cs_ai", "name": "arXiv cs.AI", "url": "https://export.arxiv.org/rss/cs.AI", "tier": 2, "category": "discovery", "format": "rss", "enabled": true },
+    { "id": "nvidia_news", "name": "NVIDIA Newsroom", "url": "https://nvidianews.nvidia.com/releases.xml", "tier": 1, "category": "us_semis", "format": "rss", "enabled": true },
+    { "id": "sec_nvda", "name": "SEC EDGAR - NVDA", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001045810&type=&dateb=&owner=include&count=10&output=atom", "tier": 1, "category": "sec", "format": "atom", "enabled": true },
+    { "id": "sec_mu", "name": "SEC EDGAR - MU", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000723125&type=&dateb=&owner=include&count=10&output=atom", "tier": 1, "category": "sec", "format": "atom", "enabled": true },
+    { "id": "sec_ant", "name": "SEC EDGAR - ANT (Anthropic)", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0002130357&type=&dateb=&owner=include&count=10&output=atom", "tier": 1, "category": "sec", "format": "atom", "enabled": true },
+    { "id": "fed_press", "name": "Federal Reserve Press Releases", "url": "https://www.federalreserve.gov/feeds/press_all.xml", "tier": 1, "category": "macro", "format": "rss", "enabled": true },
+    { "id": "coindesk", "name": "CoinDesk", "url": "https://www.coindesk.com/arc/outboundfeeds/rss/", "tier": 2, "category": "crypto", "format": "rss", "enabled": true },
+    { "id": "cointelegraph", "name": "Cointelegraph", "url": "https://cointelegraph.com/rss", "tier": 2, "category": "crypto", "format": "rss", "enabled": true },
+    { "id": "decrypt", "name": "Decrypt", "url": "https://decrypt.co/feed", "tier": 2, "category": "crypto", "format": "rss", "enabled": true }
+  ],
+  "excluded_checked_urls": [
+    { "url": "https://investors.micron.com/rss/news-releases.xml", "reason": "HTTP 404 on 2026-12-19; use SEC EDGAR MU Atom feed instead." },
+    { "url": "https://investor.nvidia.com/rss/news-releases.xml", "reason": "HTTP 404 on 2026-12-19; use nvidianews.nvidia.com/releases.xml + SEC EDGAR NVDA Atom feed." },
+    { "url": "https://huggingface.co/papers/rss", "reason": "HTTP 401 on 2026-12-19; use huggingface.co/blog/feed.xml or arXiv cs.AI." },
+    { "url": "https://export.arxiv.org/rss/cs.LG", "reason": "HTTP 403 on 2026-12-19." }
+  ],
+  "optional_probes": {
+    "okx_public_lead_traders": {
+      "url": "https://www.okx.com/api/v5/copytrading/public-lead-traders?instType=SWAP&limit=1",
+      "note": "HTTP 200 locally on 2026-12-19. Cloud IP reachability, trader identity, and field visibility remain unverified. Do not treat empty data/delay as position close."
+    }
+  }
+}

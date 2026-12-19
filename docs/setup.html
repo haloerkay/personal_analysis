@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>个人 AI 情报系统 · 提示词配置手册</title>
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --border:#334155; --text:#e5e7eb; --muted:#94a3b8; --accent:#38bdf8; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+    .wrap { max-width:980px; margin:0 auto; }
+    header { margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid var(--border); }
+    h1 { margin:0 0 8px; font-size:24px; }
+    .note { background:#1e293b; border:1px solid var(--border); border-radius:10px; padding:12px 16px; color:#cbd5e1; font-size:14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:18px; }
+    .card-head { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    h2 { margin:0; font-size:18px; }
+    .meta { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .copy-btn { background:var(--accent); color:#082f49; border:none; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+    .copy-btn:hover { opacity:0.9; }
+    pre { margin:0; padding:14px; background:#020617; border:1px solid var(--border); border-radius:8px; white-space:pre-wrap; word-break:break-word; font-size:13px; color:#e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>个人 AI 科技与财经情报系统 · 提示词配置手册</h1>
+      <div class="note">
+        <strong>隐私与使用提示：</strong>本页面仅含通用公开研究提示词，不含任何个人账户、实盘持仓、API Key 或本机路径。
+        第一阶段仅需 <strong>ChatGPT 早晚报（2 个定时任务） + Gemini 周复盘（1 个定时任务）</strong>，
+        并务必临时设置一个 10 分钟后的测试通知确认手机锁屏可收到提醒。
+      </div>
+    </header>
+    
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>01 · 每日 07:30 ChatGPT 隔夜早报</h2>
+          <p class="meta">来源文件：<code>prompts/01-morning-brief.md</code></p>
+        </div>
+        <button class="copy-btn" data-target="p-1">一键复制</button>
+      </div>
+      <pre id="p-1">请建立每天北京时间 07:30 的定时任务。检索昨日 20:00 至实际执行时刻的新消息，边界前后各补查 30 分钟，补录带明确时间戳的晚到公告。重点解释隔夜美股收盘与盘后变化、AI 重要更新、加密市场和机构动向；另用至多 2 行写清美股变化向 A/港股传导的条件，以及可能不传导的原因。周末或休市日以加密、AI 与未处理公告为主，休市不沿用旧涨跌。
+
+【关注优先级】
+- 首要：AI 模型、编程工具与开源项目；NVDA、MU、Anthropic（NASDAQ: ANT）；纳斯达克综合（IXIC）、纳斯达克100（NDX/QQQ）、标普500（SPX/SPY）、SOXL；BTC、ETH、SOL。
+- SOXL 规则：严格对照 NYSE Semiconductor Index 单日 300% 目标，禁止用单只股票或代理 ETF 涨跌直接乘三估算。
+- 次要（低打扰）：创业板指（399006）、科创50（000688）、沪深300（000300）、恒生科技（HSTECH）。仅在重大政策、显著分化或直接跨市场传导时展开。
+
+【结构与篇幅】
+- 更正与反转消息放首位（若有）。
+- 每期最多 5 个事件，正文 800 字以内。先用一句话点出最大变化，再列：关键数字或原话短摘、原文直链、影响路径、一个反例/风险、下一项可验证指标。
+- 跨多个资产的同一事件只写一次，按对关注对象的影响排序。
+- 若存在值得亲测的 AI 工具/模型/API 更新，在文末按需增加 1 条「值得亲测的 AI 更新及验证步骤」（写明与现有工具差异、最小测试步骤和是否需要额外费用；没有则省略，不凑数）。
+- 优先使用公司公告、官方开发日志、SEC EDGAR、监管机构、协议状态页；另做 1 次白名单外发现检索，没有高价值结果就省略。
+
+【机构、巨鲸与公开交易员约束】
+- 13F 必须标明报告期末日期与披露日期，区分股数与市值，不得推断今日交易。
+- 链上转账须附交易哈希或浏览器直链与地址标签来源，转账不等于卖出，不得臆测买卖动机。
+- 期权大单须说明开平仓、组合策略与对冲的不确定性。
+- 公开观点标作者、原帖直链与时间，转述与真实持仓分开。
+- 仅在用户另行提供且能核实身份与原帖时，才归因某个公开交易员；禁止把社区主页 ID 当作交易所带单 uniqueCode，无法核实则直接跳过并写“公开信息不足”。延迟、空数据或页面缺失均不能证明平仓。
+
+【事实与格式底线】
+- 只读检索公开来源，简体中文 + 北京时间；开头写明实际检索截止时刻。
+- 若无法读取上次运行结果，请明确标注“无跨天共享历史，无法保证完全去重”，仅在能读取上次结果时做跨期对比。
+- 严格区分“事实 / 第三方观点 / 你的推断 / 未知”；财报区分公司指引与市场共识，数字带单位和口径。
+- 行情数据标明交易日期、时区、是否延迟及盘前/盘中/收盘；无法核实则省略。
+- 原文受限或付费墙时如实说明，不得根据标题补写；多篇转引同一原始材料只算一份证据。
+- 区分“查过无变化”与“未能核实”，结尾一行列出关键信息缺口。
+- 不发交易指令，不读取任何私人账户、邮件、持仓或私有文件。</pre>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>02 · 每日 20:00 ChatGPT 晚报与美股日历</h2>
+          <p class="meta">来源文件：<code>prompts/02-evening-brief.md</code></p>
+        </div>
+        <button class="copy-btn" data-target="p-2">一键复制</button>
+      </div>
+      <pre id="p-2">请建立每天北京时间 20:00 的定时任务。检索今天 07:30 至实际执行时刻的新消息，边界前后各补查 30 分钟。按以下顺序输出：
+1) 更正与反转（若有，放首位）。
+2) 用至多 2 行复盘当日 A/港股（创业板指、科创50、沪深300、恒生科技），无重大政策或显著分化就极简处理。
+3) 最多 5 个核心事件，覆盖 AI、半导体、加密（BTC/ETH/SOL）及有证据的机构/投资人观点，正文 800 字以内。
+4) 结尾列出未来 12 小时已确认的宏观数据、财报、发布会或协议事件（最多 3 项）。使用官方日历按 America/New_York 转 Asia/Shanghai，明确区分预告与已发布，保留夏令时/冬令时差异。周末仅写有实质新增的内容。
+
+【关注优先级与领域约束】
+- 首要：AI 模型、编程工具与开源项目；NVDA、MU、Anthropic（NASDAQ: ANT）；纳斯达克综合、纳斯达克100（QQQ 仅作观察代理）、标普500（SPY 仅作观察代理）、SOXL；BTC、ETH、SOL。
+- SOXL 规则：严格对照 NYSE Semiconductor Index 单日 300% 目标，禁止用单只股票或代理 ETF 涨跌直接乘三估算。
+- 每条核心事件给出：一句话最大变化、关键数字或原话短摘、原文直链、影响路径、一个反例/风险、下一项可验证指标。
+- 13F 标明季末与披露日，区分股数与市值，不推断今日交易；链上转账附哈希或浏览器直链且注明地址标签来源，不把转账当卖出；期权大单注明开平仓、组合及对冲不确定性；公开观点与真实持仓分开。
+- 公开交易员仅在用户另行提供且能核实身份与原帖时才归因；禁止把社区主页 ID 当作 uniqueCode，未核实直接跳过。延迟、空值、缺页均不能证明平仓。
+
+【事实与格式底线】
+- 只读检索公开来源，简体中文 + 北京时间；开头写明实际检索截止时刻。
+- 若无法读取上次运行结果，请明确标注“无跨天共享历史，无法保证完全去重”。
+- 严格区分“事实 / 第三方观点 / 你的推断 / 未知”；财报区分公司指引与市场共识，数字带单位与口径。
+- 行情数据写明交易日期、时区、是否延迟及盘前/盘中/收盘；无法核实则省略，休市不沿用旧涨跌。
+- 原文访问受限时标明，不根据标题补写；多家转引同一源只算一份证据。
+- 区分“查过无变化”与“未能核实”，结尾一行列出关键信息缺口。
+- 不发交易指令，不读取任何私人账户、邮件、持仓或私有文件。</pre>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>03 · 每周日 16:00 Gemini 独立周复盘</h2>
+          <p class="meta">来源文件：<code>prompts/03-weekly-review.md</code></p>
+        </div>
+        <button class="copy-btn" data-target="p-3">一键复制</button>
+      </div>
+      <pre id="p-3">请设为每周日北京时间 16:00 的定时任务。独立联网回看过去 7 天（只读公开来源），输出正文不超过 1200 字的周度研究复盘：
+1) 若本周存在重大更正、反转或官方澄清，放首位。
+2) 最多 3 个改变中期判断的主题。每个主题严格按「事前预期 → 实际新增证据 → 反方解释 → 下次验证时间」撰写。
+3) 1 个主流媒体容易遗漏的新技术、开源项目或工具变化（写明与现有 AI 编程/研究工作流的关联；没有就写“本周无显著遗漏项”，不凑数）。
+4) 下周 3 个最重要的已确认时间节点（America/New_York 转 Asia/Shanghai，注意夏令时差异）。
+5) 特别核查：AI 算力、半导体（含 SOXL 基准）、科技指数和加密市场（BTC/ETH/SOL）是否受同一宏观因素驱动，避免把同步波动写成因果。
+6) 若本周有公开原帖或预测材料可供核对，列出后来事实与仍无法验证之处；如果没有过去的预测原文，明确写“无历史预测原文，不评价命中率”。
+
+【关注优先级与约束】
+- 首要：AI 模型、编程工具与开源项目；NVDA、MU、Anthropic（NASDAQ: ANT）；纳斯达克综合、纳斯达克100、标普500、SOXL（对照 NYSE Semiconductor Index 单日 300% 目标，禁止单股×3）；BTC、ETH、SOL。
+- 次要：创业板指、科创50、沪深300、恒生科技（仅在重大政策、显著分化或直接传导时展开）。
+- 13F 标明季末与披露日，区分股数与市值；链上转账给交易哈希或浏览器直链且注明标签来源，不推断卖出；期权大单说明开平仓与对冲不确定性。
+- 公开交易员仅在另行提供且核实身份与原帖时才纳入；禁止把社区主页 ID 当 uniqueCode；未核实则跳过。延迟、空值、缺页均不能证明平仓。
+
+【事实底线】
+- 简体中文 + 北京时间；开头写明实际检索截止时刻。
+- 每条关键事实附原文直链与发布时间；区分“事实 / 第三方观点 / 推断 / 未知”。
+- 财报区分公司指引与市场共识，数字带单位与口径；多家转引同一源只算一份证据。
+- 原文访问受限时标明，不根据标题补写；区分“查过无变化”与“未能核实”，结尾一行列出关键信息缺口。
+- 不发交易指令，不读取私人账户、邮件、持仓或私有文件。</pre>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>04 · 可选：每 2 小时 ChatGPT 重大变化监测</h2>
+          <p class="meta">来源文件：<code>prompts/04-major-event-monitor.md</code></p>
+        </div>
+        <button class="copy-btn" data-target="p-4">一键复制</button>
+      </div>
+      <pre id="p-4">请建立每 2 小时运行一次的监测任务。仅当出现「可核实且影响重大」的新事实或对既有重大消息的更正时才输出通知；无重大新增请保持极简（或仅提示无符合条件事件）。
+
+每次检索近 150 分钟内发布的内容。若能读取上次运行结果，只报告增量；若无法读取上次记录，须注明“无跨次共享历史，请自行留意重复”，首轮仅建立基线。
+
+【唯一允许触发的条件】
+1. 重大更正或官方否认（放首位）。
+2. 主流实验室旗舰 AI 模型正式开放、或核心开发工具重大价格/配额/可用性变更。
+3. NVDA、MU、Anthropic（NASDAQ: ANT）正式财报、业绩指引、8-K 或重大公告。
+4. 落地生效的半导体/AI 出口管制或关税规则。
+5. 美联储等主要央行或监管机构的重大政策突变。
+6. BTC、ETH、SOL 核心协议或头部交易平台的重大安全/宕机/监管事故。
+
+【明确不触发】
+- 单纯行情涨跌（价格提醒由行情 App 承担）。
+- 未经证实的传言、匿名爆料。
+- 单笔大额链上转账（未证实买卖动机）。
+- 公开交易员观点或未经核实的社区动态（延迟、空值、缺页均不能证明平仓）。
+
+【输出要求】
+- 每次最多 2 条，每条正文 150 字以内。
+- 必须包含：事件时间（北京时间）、原文直链、一个直接影响、下一项观察点；更正项需写明更正前后差异。
+- 若所有关键公开来源均不可访问，仅报“覆盖异常（来源不可达）”，不得声称已完成检查。
+- 严格区分事实与推断；不发交易指令，不读取私人账户、邮件或私有文件。</pre>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>05 · 手动：重大公开新闻原文复核</h2>
+          <p class="meta">来源文件：<code>prompts/05-fact-check-manual.md</code></p>
+        </div>
+        <button class="copy-btn" data-target="p-5">一键复制</button>
+      </div>
+      <pre id="p-5">请复核我在文末附上的公开新闻链接。
+
+【核查步骤】
+1. 先读原文正文以及可获取的上一份同口径公开材料（如上一季财报、前版公告或官方文档），核对单位、币种、财季、发布时间、生效日期和可用范围。若原文受限或遇到付费墙，请直接说明，不得依据标题或二手摘要补写。
+2. 严格拆分为四栏：事实 / 第三方观点 / 推断 / 未知。
+3. 给出最强的相反解释，检验原判断是否存在过度外推、基数误用或把同步波动写成因果。
+4. 拆解直接影响、二阶传导影响及每一环的证据强弱，明确标出最薄弱的一环。
+5. 按关注清单核查相关性：AI 模型与开发工具、NVDA、MU、ANT、IXIC/NDX/SPX、SOXL（对照 NYSE Semiconductor Index 单日 300% 目标，禁止单股×3）、BTC/ETH/SOL；A/港股仅在存在直接传导时提及。
+6. 若涉及 13F、链上巨鲸、期权大单或公开交易员动态：遵守“13F 标季末与披露日”、“链上给哈希且转账≠卖出”、“期权注明开平仓与对冲不确定性”、“社区 ID ≠ uniqueCode，未核实不归因，空值/延迟不等于平仓”。
+7. 最后输出一条可验证记录（便于存入复盘表）：
+   - 可验证判断：
+   - 推翻条件：
+   - 复核日期：
+   - 原始链接：
+
+不发交易指令，不读取私人账户、邮件、持仓或私有文件。
+
+待复核公开链接（在此处替换）：
+https://example.com/replace-with-public-url</pre>
+    </section>
+  </div>
+  <script>
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const target = document.getElementById(btn.dataset.target);
+        try {
+          await navigator.clipboard.writeText(target.innerText);
+          const old = btn.innerText;
+          btn.innerText = '已复制';
+          setTimeout(() => btn.innerText = old, 1600);
+        } catch (err) {
+          btn.innerText = '请手动选中复制';
+        }
+      });
+    });
+  </script>
+</body>
+</html>

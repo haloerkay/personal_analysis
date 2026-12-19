@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Offline Acceptance Fixture Feed (v1)</title>
+    <link>https://example.com/fixture</link>
+    <description>Synthetic fixture entries for offline ingestion, deduplication, and correction tests.</description>
+    <item>
+      <guid>fixture-sec-ant-8k-001</guid>
+      <title>[FIXTURE] Anthropic (ANT) files Form 8-K update on compute agreement</title>
+      <link>https://example.com/fixtures/ant-8k-001</link>
+      <pubDate>Sat, 19 Dec 2026 04:00:00 GMT</pubDate>
+      <description>Synthetic test item: preliminary figure USD 1.2B pending confirmation.</description>
+    </item>
+    <item>
+      <guid>fixture-mu-hbm-002</guid>
+      <title>[FIXTURE] Micron (MU) HBM supply commentary updated</title>
+      <link>https://example.com/fixtures/mu-hbm-002</link>
+      <pubDate>Sat, 19 Dec 2026 03:30:00 GMT</pubDate>
+      <description>Synthetic test item: covers DRAM and HBM capacity allocation.</description>
+    </item>
+    <item>
+      <guid>fixture-btc-etf-003</guid>
+      <title>[FIXTURE] BTC spot ETF daily flow summary published</title>
+      <link>https://example.com/fixtures/btc-etf-003</link>
+      <pubDate>Sat, 19 Dec 2026 02:00:00 GMT</pubDate>
+      <description>Synthetic test item: single-day flow snapshot with timestamp.</description>
+    </item>
+  </channel>
+</rss>

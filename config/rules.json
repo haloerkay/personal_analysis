@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "collection_mix_target": {
+    "fixed_sources_pct": 70,
+    "active_search_pct": 20,
+    "community_discovery_pct": 10
+  },
+  "dedup": {
+    "primary_key": "normalized_url_or_guid",
+    "revision_key": "sha256(title + published + summary)",
+    "revision_behavior": "emit_as_correction_first",
+    "cross_run_persistence": {
+      "local_cli": "sqlite_state_file",
+      "github_actions_ephemeral_runner": "none_without_external_store",
+      "phase_2_recommended": "cloudflare_d1"
+    }
+  },
+  "filtering": {
+    "independent_dimensions": ["credibility", "importance", "personal_relevance"],
+    "single_unverified_rumor_action": "mark_unverified_never_present_as_fact",
+    "all_sources_failed_exit_code": 2,
+    "corrections_sorted_first": true,
+    "max_events_per_brief": {
+      "morning": 5,
+      "evening": 5,
+      "major_monitor": 2
+    },
+    "max_chars": {
+      "morning_body": 800,
+      "evening_body": 800,
+      "weekly_body": 1200,
+      "major_monitor_per_item": 150
+    }
+  },
+  "domain_constraints": {
+    "soxl": "Compare against NYSE Semiconductor Index daily 300% target; prohibit single-stock * 3 estimates.",
+    "sec_13f": "Always include period-end date and filing date; distinguish shares from market value; never infer intraday trades.",
+    "onchain_whale": "Provide tx hash or explorer URL and label source; transfer != sell.",
+    "options_flow": "State ambiguity of open/close, multi-leg spreads, and hedging.",
+    "okx_public_copytrading": {
+      "community_id_is_unique_code": false,
+      "empty_response_means_closed": false,
+      "delay_or_hidden_fields_possible": true,
+      "poll_interval_seconds_phase2": 300,
+      "promise_1_2_min_alert": false
+    }
+  },
+  "keywords_priority": [
+    "Anthropic", "Claude", "ANT", "OpenAI", "Codex", "Gemini", "DeepMind", "NVIDIA", "NVDA", "Micron", "MU",
+    "HBM", "DRAM", "SOXL", "SOX", "Nasdaq", "S&P 500", "Fed", "CPI", "PCE", "FOMC",
+    "Bitcoin", "BTC", "Ethereum", "ETH", "Solana", "SOL", "ETF", "SEC", "8-K", "10-Q", "10-K", "13F"
+  ],
+  "forbidden_in_public_repo_patterns": [
+    "C:\\Users\\",
+    "C:/Users/",
+    "gho_",
+    "ghp_",
+    "sk-",
+    "AIza",
+    "我正在跟单",
+    "实盘跟单"
+  ]
+}

@@ -1,0 +1,27 @@
+name: Validate Repository & Offline Acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate structure, JSON, and privacy scan
+        run: python scripts/validate_repo.py
+
+      - name: Run offline acceptance test
+        run: python scripts/test_acceptance.py

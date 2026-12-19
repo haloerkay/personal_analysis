@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets & local private overrides (NEVER commit to a public repo)
+.env
+.env.*
+*.key
+*.pem
+local/
+private/
+config/local*.json
+config/private*.json
+
+# Runtime state & generated live reports
+*.sqlite
+*.sqlite3
+*.db
+reports/live/
+reports/*.tmp
+.wrangler/
+node_modules/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

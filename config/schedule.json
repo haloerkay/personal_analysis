@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "timezone": "Asia/Shanghai",
+  "phase_1_native_subscriptions": [
+    {
+      "id": "morning_brief",
+      "platform": "ChatGPT Plus Scheduled Tasks",
+      "time": "07:30",
+      "frequency": "daily",
+      "prompt_file": "prompts/01-morning-brief.md",
+      "quota_note": "ChatGPT Plus supports up to 5 active scheduled tasks."
+    },
+    {
+      "id": "evening_brief",
+      "platform": "ChatGPT Plus Scheduled Tasks",
+      "time": "20:00",
+      "frequency": "daily",
+      "prompt_file": "prompts/02-evening-brief.md",
+      "quota_note": "Uses America/New_York converted to Asia/Shanghai for US market calendars (mind DST)."
+    },
+    {
+      "id": "weekly_review",
+      "platform": "Gemini Scheduled Actions or Tasks",
+      "time": "16:00",
+      "day": "Sunday",
+      "frequency": "weekly",
+      "prompt_file": "prompts/03-weekly-review.md",
+      "quota_note": "Chat scheduled actions cap: 10. Standalone Tasks cap: Pro/Ultra 50, others 10. Phase 1 only needs 1 weekly slot."
+    },
+    {
+      "id": "major_event_monitor",
+      "platform": "ChatGPT Plus Scheduled Tasks",
+      "frequency": "every_2_hours",
+      "enabled_by_default": false,
+      "prompt_file": "prompts/04-major-event-monitor.md",
+      "quota_note": "Optional (~12 runs/day); enable only after checking Plus usage allowance."
+    }
+  ],
+  "phase_2_serverless_planned_not_deployed": [
+    { "component": "Cloudflare Workers + D1", "interval": "5 min (public RSS & verified OKX public API only)", "status": "skeleton_only_not_deployed" },
+    { "component": "GitHub Actions", "trigger": "workflow_dispatch", "status": "manual_dry_run_only" }
+  ]
+}

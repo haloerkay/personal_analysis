@@ -1,0 +1,23 @@
+# Copy to wrangler.toml locally (ignored by git when kept under local/ or renamed).
+# Do NOT commit real database_id, secrets, or webhook URLs.
+
+name = "personal-analysis-monitor"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+DRY_RUN = "true"
+OKX_INST_TYPE = "SWAP"
+# Optional Secrets (set via `wrangler secret put`):
+# - OKX_UNIQUE_CODE (verified public lead-trader uniqueCode, NOT community profile ID)
+# - NOTIFY_WEBHOOK_URL (Feishu / Telegram / Bark endpoint)
+# - GITHUB_DISPATCH_TOKEN (fine-grained token for workflow_dispatch)
+# - GITHUB_REPO (e.g. "owner/repo")
+
+[[d1_databases]]
+binding = "DB"
+database_name = "personal-analysis-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

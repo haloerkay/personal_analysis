@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "timezone": "Asia/Shanghai",
+  "notes": "Public research watchlist only. Keep personal positions, account IDs, and copy-trading settings outside this repository in local/.",
+  "priority_1": {
+    "weight_target_pct": 85,
+    "ai_tech": {
+      "models_and_labs": ["OpenAI", "Anthropic", "Google DeepMind", "Meta AI", "xAI", "DeepSeek", "Qwen", "Kimi", "MiniMax", "Zhipu"],
+      "dev_tools_and_agents": ["Codex", "Claude Code", "Antigravity", "Cursor", "MCP", "Skills", "Agent frameworks"],
+      "open_source_and_papers": ["GitHub", "Hugging Face", "arXiv cs.AI"]
+    },
+    "crypto": {
+      "core_assets": ["BTC", "ETH", "SOL"],
+      "focus": ["ETF flows", "stablecoin supply", "funding rate & OI", "protocol upgrades", "security incidents", "verifiable on-chain whale flows"]
+    },
+    "us_equities_and_semis": {
+      "core": [
+        { "ticker": "NVDA", "name": "NVIDIA", "sec_cik": "0001045810", "focus": "GPU, AI infrastructure orders, export controls" },
+        { "ticker": "MU", "name": "Micron Technology", "sec_cik": "0000723125", "focus": "HBM, DRAM, NAND, gross margin, guidance" },
+        { "ticker": "ANT", "name": "Anthropic", "sec_cik": "0002130357", "exchange": "NASDAQ", "ipo_date": "2026-11-19", "focus": "Claude models, API pricing, compute spend, financials" }
+      ],
+      "supply_chain_peers": ["AMD", "AVGO", "TSM", "SK Hynix", "Samsung", "ASML", "MSFT", "GOOGL", "AMZN", "META"],
+      "indices_and_etfs": [
+        { "symbol": "IXIC", "label": "Nasdaq Composite", "kind": "index" },
+        { "symbol": "NDX", "proxy_etf": "QQQ", "label": "Nasdaq-100", "kind": "index" },
+        { "symbol": "SPX", "proxy_etf": "SPY", "label": "S&P 500", "kind": "index" },
+        {
+          "symbol": "SOXL",
+          "label": "Direxion Daily Semiconductor Bull 3X Shares",
+          "kind": "daily_3x_leveraged_etf",
+          "benchmark": "NYSE Semiconductor Index",
+          "rule": "Track against the official daily 300% target of NYSE Semiconductor Index; never multiply a single stock or proxy return by 3."
+        }
+      ]
+    }
+  },
+  "priority_2": {
+    "weight_target_pct": 10,
+    "alert_policy": "digest_only_unless_major_policy_or_sharp_divergence",
+    "a_hk_indices": [
+      { "symbol": "399006", "name": "ChiNext Index (创业板指)", "focus": "growth, AI apps, clean energy" },
+      { "symbol": "000688", "name": "STAR 50 (科创50)", "focus": "semiconductors, hard tech" },
+      { "symbol": "000300", "name": "CSI 300 (沪深300)", "focus": "broad China large caps" },
+      { "symbol": "HSTECH", "name": "Hang Seng Tech Index (恒生科技指数)", "focus": "HK tech and internet" }
+    ]
+  },
+  "discovery": {
+    "weight_target_pct": 5,
+    "focus": ["breakout open-source repos", "new programming languages", "cost-shifting inference tech", "under-covered research papers"]
+  },
+  "public_trader_candidate_slot": {
+    "enabled": false,
+    "note": "Configure locally outside this repo. Do not assume a community profile ID equals OKX API uniqueCode."
+  }
+}
