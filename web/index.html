@@ -24,6 +24,14 @@
 <h1>科技与市场简报</h1>
 <div class="metrics"><span id="stamp"></span><b></b><span id="counts"></span></div></div>
 <span class="mark">脉动情报 · 每日精选</span></section>
+<section id="marketPanel" class="market-panel" hidden>
+<div class="between market-head">
+<h3>市场温度计 <span class="mini">公开收盘/延迟快照</span></h3>
+<div id="marketTabs"></div>
+</div>
+<div id="marketStrip" class="market-strip"></div>
+<p id="marketNote" class="market-note"></p>
+</section>
 <div class="body">
 <section>
 <div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析或信源" aria-label="搜索关键词" id="search"><button id="cancel">取消</button></div>
@@ -35,7 +43,7 @@
 <aside>
 <section class="panel"><div class="between"><h3>本期分布</h3><span class="mini">近 7 日</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
 <section class="panel"><div class="between"><h3>信源状态</h3><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll"></button></section>
-<div class="hint">北京时间 07:30 / 20:00 计划自动更新（调度可能略有延迟）。点击任一标题可查看中文核心总结与 AI 深度分析（注明证据范围与风险提示）。内容仅供公开研究参考，不构成投资建议。</div>
+<div class="hint">北京时间 07:30 / 20:00 计划自动更新（调度可能略有延迟）。点击任一标题可查看中文核心总结与 AI 深度分析（注明证据范围与风险提示）；同事件多源报道已自动合并去重并标注「多源印证」。内容仅供公开研究参考，不构成投资建议。</div>
 </aside></div>
 <footer>脉动情报 &nbsp;/&nbsp; 公开科技与市场资讯（全中文展示） <span>收藏仅保存在当前浏览器</span></footer>
 </main>

@@ -44,12 +44,30 @@ def build_card_payload(data: dict) -> dict:
                 "content": (
                     f"**更新时间**：{now:%Y-%m-%d %H:%M}（北京时间）　｜　"
                     f"**信源状态**：{healthy}/{len(data['sources'])} 正常　｜　"
-                    f"**近七日收录**：{len(data['stories'])} 篇（{analyzed_total} 篇含 AI 深度分析）"
+                    f"**近七日精选**：{len(data['stories'])} 篇（{analyzed_total} 篇含 AI 分析）"
                 ),
             },
         },
-        {"tag": "hr"},
     ]
+
+    market = data.get("market") or {}
+    m_items = {it["symbol"]: it for it in (market.get("items") or [])}
+    m_parts = []
+    for sym, tag in [("NVDA", "NVDA"), ("MU", "MU"), ("ANT", "ANT"), ("SOXL", "SOXL"), ("BTC-USD", "BTC"), ("000300", "沪深300"), ("HSTECH", "恒科")]:
+        it = m_items.get(sym)
+        if it and it.get("pct") is not None:
+            m_parts.append(f"{tag} {it['pct']:+.2f}%")
+    if market.get("fear_greed"):
+        fg = market["fear_greed"]
+        m_parts.append(f"恐慌贪婪 {fg['value']}（{fg['label']}）")
+    if m_parts:
+        elements.append(
+            {
+                "tag": "div",
+                "text": {"tag": "lark_md", "content": "**市场快照（延迟参考）**：" + " · ".join(m_parts)},
+            }
+        )
+    elements.append({"tag": "hr"})
 
     for i, key in enumerate(data["picks"], 1):
         row = lookup[key]
@@ -61,7 +79,8 @@ def build_card_payload(data: dict) -> dict:
         analysis = row.get("analysis")
 
         if analysis:
-            badge = f"{analysis['credibility']} · {analysis['evidence_scope']}"
+            multi = f" · 多源印证（{len(row['also_reported_by']) + 1} 家）" if row.get("also_reported_by") else ""
+            badge = f"{analysis['credibility']} · {analysis['evidence_scope']}{multi}"
             summary = _clean_md(row.get("summary", ""), 180)
             impact = _clean_md(analysis.get("impact", ""), 150)
             risk = _clean_md(analysis.get("risk", ""), 120)

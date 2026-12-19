@@ -38,6 +38,32 @@ assert sum(s["count"] for s in feed["sources"]) == len(feed["stories"])
 assert len({s["url"] for s in feed["stories"]}) == len(feed["stories"])
 assert all(s["url"].startswith(("https://", "http://")) for s in feed["stories"])
 
+assert "ifanr" not in {s["id"] for s in feed["sources"]}, "ifanr should be removed"
+
+# Verify bilingual cross-source event clustering picks official source and records corroboration
+from build_public import cluster_duplicate_events
+clustered = cluster_duplicate_events(
+    [
+        {
+            "id": "a1", "title": "OpenAI and Etched build Kimi-K3 kernel", "orig_title": "OpenAI and Etched build Kimi-K3 kernel",
+            "url": "https://example.com/1", "source": "techmeme", "source_name": "Techmeme 科技聚合",
+            "time": "2026-12-19T10:00:00+08:00", "kind": "聚合", "max_items": 5, "also_reported_by": [],
+        },
+        {
+            "id": "a2", "title": "From better models to faster inference with Etched", "orig_title": "From better models to faster inference with Etched",
+            "url": "https://example.com/2", "source": "openai_news", "source_name": "OpenAI 官方",
+            "time": "2026-12-19T08:00:00+08:00", "kind": "官方", "max_items": 4, "also_reported_by": [],
+        },
+        {
+            "id": "a3", "title": "OpenAI 联合 Etched 芯片测试", "orig_title": "OpenAI 联合 Etched 芯片测试",
+            "url": "https://example.com/3", "source": "ithome", "source_name": "IT之家",
+            "time": "2026-12-19T12:00:00+08:00", "kind": "媒体", "max_items": 3, "also_reported_by": [],
+        },
+    ]
+)
+assert len(clustered) == 1 and clustered[0]["source"] == "openai_news"
+assert set(clustered[0]["also_reported_by"]) == {"Techmeme 科技聚合", "IT之家"}
+
 # Verify UI chrome is Chinese-first
 index_html = (directory / "index.html").read_text(encoding="utf-8")
 assert "脉动情报" in index_html and "DAILY BRIEF" not in index_html and "PULSE &nbsp;" not in index_html

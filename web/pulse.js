@@ -6,7 +6,7 @@ function icon(target,k,filled=false){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width',['share','arrow'].includes(k)?15:20);svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[k]);path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.75');path.setAttribute('fill',filled?'currentColor':'none');path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');svg.append(path);target.prepend(svg)
 }
-let view='picks',cat=-1,src='',limit=12,expanded=false,saved=[],timer;
+let view='picks',cat=-1,src='',mGroup='all',limit=12,expanded=false,saved=[],timer;
 const sources=new Map(d.sources.map(s=>[s.id,s.name])),date=d.generated.slice(0,10);
 try{saved=JSON.parse(localStorage.pulseStories||'[]');document.documentElement.classList.toggle('dark',localStorage.pulseTheme==='dark')}catch{}
 function toast(t){$('toast').hidden=false;$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2400)}
@@ -20,6 +20,34 @@ const aiCount=d.stories.filter(s=>s.analysis).length;
 $('counts').textContent=ok+' 个信源 · '+d.stories.length+' 篇报道 · '+aiCount+' 篇含 AI 分析';
 $('health').textContent=ok+' / '+d.sources.length+' 采集成功';
 $('number').textContent=d.stories.length;
+function renderMarket(){
+ const m=d.market;if(!m||!((m.items&&m.items.length)||m.fear_greed))return;
+ $('marketPanel').hidden=false;
+ const tabs=[['all','全部'],['us','美股与芯片'],['crypto','加密'],['cn_hk','A/港股']];
+ $('marketTabs').replaceChildren();
+ tabs.forEach(([k,label])=>{const b=el('button',mGroup===k?'on':'',label);b.onclick=()=>{mGroup=k;renderMarket()};$('marketTabs').append(b)});
+ $('marketStrip').replaceChildren();
+ const filtered=(m.items||[]).filter(it=>mGroup==='all'||it.group===mGroup);
+ filtered.forEach(it=>{
+  const card=el('div','tick');
+  const priceStr=Number(it.price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const pctVal=it.pct;
+  const cls=pctVal==null?'flat':pctVal>0?'up':pctVal<0?'dn':'flat';
+  const pctStr=pctVal==null?'—':(pctVal>0?'+'+pctVal.toFixed(2)+'% ▲':pctVal<0?pctVal.toFixed(2)+'% ▼':'0.00%');
+  card.append(el('span','tl',it.label),el('span','tp',priceStr),el('span','tc '+cls,pctStr));
+  card.title=(it.source||'')+(it.time?' · '+it.time+' 北京时间':'');
+  $('marketStrip').append(card);
+ });
+ if(m.fear_greed&&(mGroup==='all'||mGroup==='crypto')){
+  const f=m.fear_greed,card=el('div','tick');
+  const cls=f.value<=25?'dn':f.value>=75?'up':'flat';
+  card.append(el('span','tl','加密恐慌贪婪'),el('span','tp',f.value+' / 100'),el('span','tc '+cls,f.label));
+  card.title='Alternative.me · '+(f.time||'');
+  $('marketStrip').append(card);
+ }
+ $('marketNote').textContent=(m.updated?'快照时间：'+m.updated+' 北京时间 · ':'')+(m.note||'');
+}
+renderMarket();
 let pct=0;const parts=d.categories.map((name,i)=>{
  const n=d.stories.filter(s=>s.category===i).length,start=pct;pct+=100*n/d.stories.length;
  const b=el('button'),dot=el('i');dot.style.background=colors[i];b.append(dot,name,el('b','',n));b.onclick=()=>choose(i);$('legend').append(b);
@@ -43,6 +71,7 @@ function meta(s,includeAi=false){
  if(includeAi){
   if(s.analysis){n.append(el('span','badge ai','AI 深度分析'))}
   else if(!s.translated){n.append(el('span','badge warn','待中文翻译'))}
+  if(s.also_reported_by&&s.also_reported_by.length){n.append(el('span','badge multi','多源印证（'+(s.also_reported_by.length+1)+' 家）'))}
  }
  return n
 }
@@ -81,6 +110,9 @@ function show(s){
   badges.append(el('span','badge ai',s.analysis.credibility),el('span','badge c1','证据范围：'+s.analysis.evidence_scope));
  }else if(!s.translated){
   badges.append(el('span','badge warn','待接入翻译/分析'));
+ }
+ if(s.also_reported_by&&s.also_reported_by.length){
+  badges.append(el('span','badge multi','同事件印证：'+s.also_reported_by.join(' / ')));
  }
  container.append(badges);
 
