@@ -1,0 +1,46 @@
+name: Pulse public brief
+on:
+  workflow_dispatch:
+    inputs:
+      send_feishu:
+        description: Send the public digest to the configured Feishu group
+        type: boolean
+        default: false
+  schedule:
+    - cron: '30 23 * * *'
+    - cron: '0 12 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: pulse-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 scripts/build_public.py
+      - run: node --check web/pulse.js && python3 scripts/test_public.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: reports/live/pages
+      - name: Publish website
+        id: pages
+        uses: actions/deploy-pages@v4
+      - name: Feishu (only with configured secret)
+        if: github.event_name == 'schedule' || inputs.send_feishu
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+        run: python3 scripts/feishu_digest.py --send

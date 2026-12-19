@@ -1,5 +1,9 @@
 # personal_analysis · 个人 AI 科技与财经情报系统
 
+[Pulse 科技与市场简报](https://haloerkay.github.io/personal_analysis/) · [飞书配置与网页部署](docs/pulse.md)
+
+公开版每天按北京时间 07:30 和 20:00 更新，飞书群机器人需单独配置。网页使用公开订阅源，与各应用里的私人 AI 定时报告独立。
+
 > **公开仓库隐私提示**：本仓库当前为 **PUBLIC**（公开）仓库，仅包含**通用方案、提示词模板、公开信源配置、零依赖测试脚本与未部署的骨架代码**。请勿在此仓库提交任何个人持仓、实盘成交、API Key、Webhook URL、私有偏好或本机路径；如需保存个人复盘、私有交易员参数或 Obsidian 私人笔记，请另建 **Private** 仓库或放入已被 `.gitignore` 忽略的 `local/` 目录。
 
 ---
