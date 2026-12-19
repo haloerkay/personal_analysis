@@ -25,7 +25,7 @@ from analyze_public import (
     has_chinese,
 )
 from events import calendar
-from brief import prepare
+from brief import prepare, speed_read
 from analyze_public import translate_external_hot
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
 from market_snapshot import fetch_market_snapshot, STOCKS, WATCH
@@ -890,7 +890,7 @@ def main() -> None:
     external_hot = [x for x in external_hot if has_chinese(x.get("title_zh") or x["title"])]
     market = fetch_market_snapshot()
     agenda = calendar(datetime.now(CST))
-    overview = {"headline": "本期速览", "bullets": [r["title"] for r in top[:4]]}
+    overview = speed_read(top, market)
 
     public_rows = []
     for r in rows:

@@ -93,8 +93,6 @@ h3{font-size:16px}
 .ov-kicker{font-size:11.5px;font-weight:700;color:var(--green);letter-spacing:.6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ov-headline{font-size:17px;font-weight:700;margin:6px 0 10px;line-height:1.45;color:var(--fg)}
 .ov-list{padding-left:18px;display:grid;gap:6px;font-size:13.8px;color:var(--fg);line-height:1.72}
-.ov-try{margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--fg);line-height:1.65}
-.ov-try strong{color:var(--green)}
 
 .date-bar{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
 .date-nav{display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:11px;overflow:hidden;height:36px}
@@ -333,9 +331,6 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
  .agenda summary strong{font-size:14px;gap:5px}
 }
 
-.lead-link{display:flex;gap:12px;align-items:baseline;background:none;text-align:left;border:0;width:100%;font:inherit;font-size:14px;color:var(--fg);padding:8px 0 0;cursor:pointer}
-.lead-link small{min-width:70px;color:var(--green);font-weight:600}
-.lead-link:hover{text-decoration:underline}
 
 @media(max-width:440px){
  header nav.wrap{display:grid;grid-template-columns:1fr auto;grid-template-rows:48px 36px;height:auto;gap:0}
@@ -345,3 +340,13 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
  header .actions button{width:34px;height:34px}
  .agenda{scroll-margin-top:96px}
 }
+
+.overview-panel .ov-kicker{font-size:13px}
+.overview-panel .ov-headline{margin:12px 0 6px;font-size:18px}
+.overview-panel .ov-list{padding:0;list-style:none;margin:0;line-height:1.8;gap:0}
+.ov-list li{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.ov-list li:last-child{border:0;padding-bottom:0}
+.ov-list strong{color:var(--green);font-weight:680;margin-right:9px}
+.read-source{font-size:12px;margin-left:6px;padding:1px 3px;color:var(--green)}
+.read-source:hover{text-decoration:underline}
+@media(max-width:480px){.overview-panel{padding:16px}.ov-kicker .mini{font-size:11px;letter-spacing:0}}

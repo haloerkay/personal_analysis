@@ -345,13 +345,22 @@ function renderOverview(){
  const panel=$('overviewPanel'),agenda=$('agenda');
  panel.hidden=view!=='brief'||!d.overview;
  if(!panel.hidden){
-  panel.replaceChildren(el('strong','',d.overview.headline));
-  for(const id of d.picks.slice(0,4)){
-   const item=d.stories.find(s=>s.id===id);if(!item)continue;
-   const btn=el('button','lead-link');btn.type='button';
-   btn.append(el('small','',d.categories[item.category]),item.title);btn.onclick=()=>show(item);
-   panel.append(btn);
-  }
+  const ov=d.overview,k=el('div','ov-kicker');
+  k.append(el('span','','今日一页纸总览'),el('span','mini',d.picks.length+' 篇精选 · 北京时间 '+d.generated.slice(11,16)));
+  const list=el('ul','ov-list');
+  ov.bullets.forEach((line,i)=>{
+   const item=d.stories.find(s=>s.id===ov.ids?.[i]);
+   const li=el('li'),label=line.match(/^【([^】]+)】/);
+   if(label)li.append(el('strong','',label[1]));
+   li.append(document.createTextNode(line.replace(/^【[^】]+】/,'')));
+   if(item){
+    const btn=el('button','read-source','展开 ↗');btn.type='button';
+    btn.setAttribute('aria-label','查看'+(label?.[1]||'对应')+'核心报道');
+    btn.onclick=()=>show(item);li.append(btn);
+   }
+   list.append(li);
+  });
+  panel.replaceChildren(k,el('div','ov-headline',ov.headline),list);
  }
  agenda.hidden=view!=='brief'||!d.calendar;
  if(agenda.hidden)return;
@@ -359,7 +368,7 @@ function renderOverview(){
  const details=el('details'),head=el('summary'),title=el('strong','','未来七天重要事件');
  const events=d.calendar.events.filter(ev=>Date.parse(ev.time)>Date.now());
  icon(title,'cal');head.append(title,el('span','mini',events.length+' 项 · 北京时间'));
- details.open=wasOpen??true;details.append(head);
+ details.open=wasOpen??false;details.append(head);
  for(const ev of events){
   const row=el('a','event-row');
   row.href=ev.url;row.target='_blank';row.rel='noreferrer noopener';
@@ -565,7 +574,7 @@ function render(){
  updateDistribution(baseRows);
  const q=$('search').value.trim().toLowerCase();
  const activeQ=(q||topicQuery.toLowerCase());
- $('heading').textContent=q?'搜索结果':topicQuery?'话题：'+topicQuery:src?sources.get(src):{brief:`今日必看（${baseRows.length} 篇精选）`,hot:'全球与跨源热议榜',feed:'全部动态归档',saved:'我的收藏'}[view];
+ $('heading').textContent=q?'搜索结果':topicQuery?'话题：'+topicQuery:src?sources.get(src):{brief:`3 分钟速读`,hot:'全球与跨源热议榜',feed:'全部动态归档',saved:'我的收藏'}[view];
  $('dateStatus').textContent=loadingArchive?'加载中…':(dateMode==='week'?`共 ${baseRows.length} 篇`:`当日 ${baseRows.length} 篇`);
 
  $('filters').hidden=(view==='brief');

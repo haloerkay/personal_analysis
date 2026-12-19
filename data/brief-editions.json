@@ -2,28 +2,28 @@
   "59a3bc9939b05d6b": {
     "revision": "73ecfb8fc4b6669bff70375729401a4ab5396794a99300cc063c7601f581dad5",
     "title": "OpenAI 发布支持全双工视频的 GPT-Live-1.2",
-    "summary": "新版可在观看共享画面的同时听取问题并实时回答，覆盖 ChatGPT 与开发接口。",
+    "summary": "OpenAI 的 GPT-Live-1.2 可在观看共享画面的同时听取问题并实时回答，覆盖 ChatGPT 与开发接口。",
     "impact": "远程协作可以减少反复截图和等待。实际体验取决于画面变化时的响应速度与识别准确率。",
     "url": "https://openai.com/index/introducing-gpt-live-1-2"
   },
   "d6aa18c5f02ff355": {
     "revision": "6cba445ae6e6bd0b2370bd1fc163ec3703da4cbb9b4444c2369790048b3f59c6",
     "title": "Anthropic 将限制下一代 Opus 用于预训练研究",
-    "summary": "公司计划限制下一代 Opus 对预训练研究的支持，并放缓 Claude 在大语言模型研发方面的能力提升。",
+    "summary": "Anthropic 计划限制下一代 Opus 对预训练研究的支持，并放缓 Claude 在大语言模型研发方面的能力提升。",
     "impact": "依赖模型设计训练实验的团队可能需要调整流程。公告范围有限，不能据此推断普通编程能力也会下降。",
     "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research"
   },
   "88f5bfc0a828ea1a": {
     "revision": "5435861ed02d719fe44be907a19eb8129299161a716d06491915362b0900762d",
     "title": "OpenAI 研究人工监督能否跟上智能体决策",
-    "summary": "研究追踪 Codex 在实验设计中作出的决定，并考察研究人员能否识别这些决定。",
+    "summary": "OpenAI 的研究追踪 Codex 在实验设计中作出的决定，并考察研究人员能否识别这些决定。",
     "impact": "只复核最终结果可能漏掉影响结论的实验选择。保存关键决策记录有助于事后审查。",
     "url": "https://openai.com/index/human-oversight-of-ai-research"
   },
   "75074d94d5926bb8": {
     "revision": "c590ac6c126ca67dd5166d4272bec7a6d1a215ed46564075682d5b2b50846490",
     "title": "GitHub Copilot 正式接入谷歌 Gemini Helium",
-    "summary": "GitHub 宣布该模型正式可用，应用场景包括连续调用工具完成多步编程任务。",
+    "summary": "GitHub Copilot 正式接入谷歌 Gemini Helium，支持连续调用工具完成多步编程任务。",
     "impact": "开发团队获得新的模型选择，实际节省的成本仍取决于任务成功率和重试次数。",
     "url": "https://blog.github.com/changelog/2026-12-18-gemini-helium-in-github-copilot/"
   },

@@ -76,6 +76,11 @@ def build_card_payload(data: dict) -> dict:
                 "text": {"tag": "lark_md", "content": "**市场与资金快照（延迟参考）**：" + " · ".join(m_parts)},
             }
         )
+    overview = data.get("overview") or {}
+    if overview.get("bullets"):
+        lead = ["**3 分钟速读 · 今日一页纸总览**"]
+        lead.extend(_clean_md(line, 240) for line in overview["bullets"][:4])
+        elements.insert(1, {"tag": "div", "text": {"tag":"lark_md", "content":"\n".join(lead)}})
     upcoming = (data.get("calendar") or {}).get("events", [])
     if upcoming:
         lines = ["**未来七天 · 北京时间**"]
