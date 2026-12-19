@@ -138,7 +138,10 @@ def prepare(rows, now, ua, max_calls):
         row.setdefault("revision", sha256_text(row['orig_title']+'\n'+row['raw_summary']))
         note = EDITIONS.get(row["id"])
         if note and note["url"] == row["url"] and note["revision"] == row["revision"]:
-            row.update(title=note["title"], summary=note["summary"], translated=True,
+            row.update(title=note["title"], translated=True)
+            if not note.get("impact"):
+                continue
+            row.update(summary=note["summary"],
                        analysis=dict(impact=note["impact"], analyzer="AI 编审", evidence_scope="来源摘要"))
     ordered = sorted(rows, key=lambda r: rank(r, now), reverse=True)
     pool = [r for r in ordered if r['kind'] != '聚合' and (r['kind'] != '监管' or r.get('facts_url'))]
@@ -165,6 +168,8 @@ def prepare(rows, now, ua, max_calls):
                 else:
                     pending.append((row, scope, evidence))
     models = list(dict.fromkeys(x for x in [model, fallback] if x))
+    # Transient failures should not exhaust the budget on a congested service.
+    failures = 0
     for i in range(0, len(pending), 4):
         batch = pending[i:i+4]
         prompt = PROMPT + json.dumps({r['id']: ev for r, _, ev in batch}, ensure_ascii=False)
@@ -176,9 +181,14 @@ def prepare(rows, now, ua, max_calls):
             used = models[0]
             try:
                 out = _call_gemini(prompt, key, used, level if used==model else "low", timeout=65)
+                failures = 0
                 break
             except Exception as exc:
+                failures += 1
                 print("Batch skipped", used, type(exc).__name__)
+                if failures >= 3:
+                    models.clear()
+                    break
                 if isinstance(exc, RateLimitError) or len(models)>1:
                     models.pop(0)
                 else:

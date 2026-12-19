@@ -47,5 +47,283 @@
     "title": "链上观察称一笔大额 ETH 多头仓位已经平仓",
     "summary": "据 PANews 转述，链上分析师观察到一笔涉及 7.2 万枚 ETH 的多头仓位平仓，估算亏损 743 万美元。",
     "impact": "这笔交易反映单个地址减少了方向性敞口。平多不能直接等同于现货抛售，地址归属及损益仍需核对。"
+  },
+  "3fbbf264c926e472": {
+    "revision": "f2b939da78130c032c403be87333b8eff55a334a01f7d1efc23fcd77bde50349",
+    "url": "https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4",
+    "title": "研究简报讨论循环式模型、Qwen4 本地运行及开放权重差距"
+  },
+  "09ba30ac3b6581c9": {
+    "revision": "d0b36585f0749eff708a82c240e0b037fc96ece324f286ea78b5187b92bc23f3",
+    "url": "https://www.techmeme.com/261219/p9",
+    "title": "美光拟在纽约州建设大型芯片厂，项目预计带动当地就业"
+  },
+  "13c5d066e7cbebac": {
+    "revision": "ded304938526b69d52a72edbb51c177290411228db40c493915c743c52240611",
+    "url": "https://www.techmeme.com/261219/p7",
+    "title": "招聘平台数据显示，英美软件岗位提及智能体的比例上升"
+  },
+  "333355622a1c96bf": {
+    "revision": "db745806b9b20f412e1f74e7ba8c9c477f4b5c38e1d463ba47f6244c79800206",
+    "url": "https://www.techmeme.com/261219/p5",
+    "title": "消息称 Anthropic 内部讨论有感知能力的 AI 是否应享有道德权利"
+  },
+  "34e35f141d9f4f95": {
+    "revision": "92893726c4066f12014ad83570ab9b9dcf76bfdad7a0e4e7f69a358f7233c149",
+    "url": "https://latent.space/p/ainews-gpt-live-1-2/",
+    "title": "行业周报对比多家公司的全双工实时交互模型"
+  },
+  "1b044c38fe86e8e8": {
+    "revision": "495b2977140a86110ca8d3c0c6c93a99585910c111ebae2fd6f96a04525119e3",
+    "url": "https://www.theblock.co/newsletters/the-daily/2026-12-19-bitcoin-waystone-quantum-plan-drops-tripwireold-btc-wallets-move-92-million-more-crypto-news-456197",
+    "title": "比特币升级提案调整，休眠地址出现大额转账",
+    "summary": "据 The Block 报道，部分长期未活跃的比特币地址转移了约 9200 万美元的比特币。",
+    "impact": "地址重新活跃值得关注，但转账无法证明成交。需进一步确认收款方是否为交易所及资金后续去向。"
+  },
+  "9e1db78e89eefae5": {
+    "revision": "5f6947d232835e1e7308b9324968c190ca1647e668e0b2d1ce5caee0d1919446",
+    "url": "https://www.ft.com/content/7b1ee53f-9ab6-4ac1-a88d-46a024da71a3?syn-25a6b1a6=1",
+    "title": "金融时报专栏讨论 AI 如何减少在线填表操作"
+  },
+  "70063ac237d33239": {
+    "revision": "dd8b4d604a30800db5108749f656fabc3dcbf4428b441d6a48624dfbc6f26514",
+    "url": "https://www.ft.com/content/d7491da8-a436-4b0d-908e-59c7ea689690",
+    "title": "编剧西蒙·里奇谈以 OpenAI 为题材的电影"
+  },
+  "50ebf4a274fa1d4b": {
+    "revision": "db5c50cf152c1e03b6478ebec2106f0073241310c938aa75dd854d0c38ac8687",
+    "url": "https://www.techmeme.com/261218/p44",
+    "title": "OpenAI 称模型可为此前未接触的芯片编写推理程序"
+  },
+  "a07cb8410e4c77d1": {
+    "revision": "a59ba4d938bbc6873da118bad95a375656a300cc75f661f8afa2a0eb0b671b91",
+    "url": "https://www.techmeme.com/261218/p43",
+    "title": "Meta 新增兴趣偏好共享功能，涉及购物信息"
+  },
+  "9e858efeda12dd2b": {
+    "revision": "11fcb1601d5ce42c4120d062b64d5de9f6b6884b46d35e15198732095a031db4",
+    "url": "https://www.marketwatch.com/story/anthropic-is-now-in-rarefied-air-as-stock-surge-pushes-valuation-above-2-trillion-1bdc0dda?mod=mw_rss_topstories",
+    "title": "据报道，Anthropic 股价上涨后估值超过两万亿美元"
+  },
+  "a6e5a764e5dc6f4a": {
+    "revision": "dac9561177473d3006232ac9010d767cab191184fa978e25f072e3c6a35ac5f6",
+    "url": "https://www.theverge.com/ai-artificial-intelligence/1059712/openai-chatgpt-skydive-windows-voice-control",
+    "title": "ChatGPT 的 Skydive 语音控制功能登陆 Windows"
+  },
+  "459b9f1e320ff2ad": {
+    "revision": "7357f259f1cbab96d5fe4769c312292b7f0d92b00bd82c2bbe29b6d613934f20",
+    "url": "https://www.theverge.com/policy/1059671/ftc-doj-reverse-acquihires-antitrust",
+    "title": "美国监管部门称部分反向人才收购需接受反垄断审查"
+  },
+  "4146c12f7b7ca27f": {
+    "revision": "e08404501833c95e183b138fd13ac86e657b732e415e9c995b53fe262cb4ef8e",
+    "url": "https://www.theblock.co/news/regulation/2026-12-18-sec-staff-issues-no-action-letter-letting-equiniti-bullish-convert-shares-tokens-456203",
+    "title": "美国证券监管人员就股票代币化出具不采取行动函",
+    "summary": "据 The Block 报道，相关函件涉及 Equiniti 和 Bullish 将传统股票转换为代币的计划。",
+    "impact": "函件针对特定安排，不能直接推论同类产品普遍获准。后续应核对适用主体和托管条件。"
+  },
+  "36d75ad8fa1805ae": {
+    "revision": "dd353ac79c65aa832038720097acaafc9d3db4f89e55605d62b095db92dfb4bb",
+    "url": "https://www.marketwatch.com/story/how-nvidias-stock-faded-from-the-markets-hottest-ai-trade-to-one-of-its-biggest-laggards-120e2d34?mod=mw_rss_topstories",
+    "title": "市场观察分析英伟达股价表现转弱的原因"
+  },
+  "b194411b1bc2c5b4": {
+    "revision": "1dae5dd42f6d3c1ba68986bab9fc4cb4a123f08838e2cb202b0fdf31e9410076",
+    "url": "https://www.cnbc.com/2026/12/18/micron-closes-2026-on-reassuring-note-for-ai-buildout-skeptics-remain.html",
+    "title": "美光对人工智能基础设施需求保持乐观，市场仍有疑虑"
+  },
+  "aa11cd67b12e6f1f": {
+    "revision": "d1a58b8c98346a042594bf0215cc1719440c6a1226c082f80ff304d96c9e8c09",
+    "url": "https://www.cnbc.com/2026/12/18/microns-100-billion-ai-chip-bet-comes-for-new-yorks-rust-belt.html",
+    "title": "美光计划在纽约州投资芯片制造，当地产业面临转型"
+  },
+  "0692d212e2e3ad27": {
+    "revision": "6a4cf64080df5cb65f2e2233fc10f560b8d908959c05ddc8f0729cdac6374379",
+    "url": "https://www.theblock.co/news/markets/2026-12-18-binance-adding-usdc-settled-perpetuals-chip-stocks-precious-metals-456186",
+    "title": "币安新增以 USDC 结算的芯片股和贵金属永续合约",
+    "summary": "据 The Block 报道，币安将与 Circle 的合作扩展到以 USDC 结算的传统资产永续合约。",
+    "impact": "交易者可以通过衍生品获得相关价格敞口。流动性、资金费率和标的休市时的价差都会影响实际表现。"
+  },
+  "e1a2ad5f9434d497": {
+    "revision": "bf72a919f244239f65c1904f2943d9edd9c813211c0e58de40a5004626d6bced",
+    "url": "https://www.theblock.co/news/regulation/2026-12-18-kalshi-and-five-native-american-tribes-launch-prediction-markets-consortium-456187",
+    "title": "预测市场平台 Kalshi 与美国原住民部落组建联盟"
+  },
+  "ac9610821573dd92": {
+    "revision": "2bd7bdf2664605733736c094176f97aa8f35631752d5610949101d0d9f948f8c",
+    "url": "https://www.cnbc.com/2026/12/18/microsoft-post-quantum-cryptography.html",
+    "title": "微软将后量子安全准备目标提前至 2027 年"
+  },
+  "fa59bd944155ae79": {
+    "revision": "375a9ff39f60b44deea72f86e0fe4e85baa8644938883cf6ff445d5c9f117194",
+    "url": "https://www.cnbc.com/2026/12/18/fed-williams-ai-inflation-interest-rates.html",
+    "title": "纽约联储主席称 AI 带来的物价压力可能要求更高利率",
+    "summary": "威廉姆斯接受美国消费者新闻与商业频道采访时表示，人工智能带来的新增需求可能推升价格。",
+    "impact": "若需求扩张快于供给，通胀压力可能延长高利率环境。这是官员个人观点，后续仍需观察通胀数据。"
+  },
+  "db293e7b2178e809": {
+    "revision": "eacf33045fe8d2748bd3a4ba0cc5e536813e879c5074e0ab78580b3e7b78cf94",
+    "url": "https://www.cnbc.com/investingclub/2026/12/18/another-hot-ipo-fast-tracked-into-the-ndx-micron-moves-up-ai-food-chain.html",
+    "title": "新上市企业获快速纳入纳斯达克百强指数，美光产业地位受关注"
+  },
+  "7108c3241460b7e4": {
+    "revision": "5b33f01834643fcdeea32826860b6eb56405cbde0e852cd91c12e8e1e7f5eaff",
+    "url": "https://www.cnbc.com/2026/12/18/amazon-signs-deal-with-rival-zipline-to-boost-drone-deliveries.html",
+    "title": "亚马逊与 Zipline 签署无人机配送协议"
+  },
+  "81d5c3cae86dbff8": {
+    "revision": "80b0fbb9a0e7bbd896311e34c78fbc0702b2d4311854df8b821d6d5e22682b90",
+    "url": "https://blog.github.com/changelog/2026-12-18-github-copilot-models-deprecated-on-december-18-2026/",
+    "title": "GitHub Copilot 停用部分模型，涉及聊天及代码补全等功能"
+  },
+  "644219bfaa4fa18c": {
+    "revision": "baacc8afc0939116e075a1234ae3ee882ba569e80704988d83874aa1246aa55d",
+    "url": "https://www.scmp.com/news/world/united-states-canada/article/3378679/amid-nvidia-scandal-trump-administration-blacklists-megaspeed-unit",
+    "title": "据报道，美国将 Megaspeed 旗下部门列入限制名单"
+  },
+  "6f199a3390449043": {
+    "revision": "744465cb17154e04f60c74f1bca8881501b4a92ce86f5b03c9d58e54e4f264b1",
+    "url": "https://latent.space/p/databricks-unity-ontology/",
+    "title": "Databricks 讨论开源统一数据语义框架的原因"
+  },
+  "5deaeedc4f145dbf": {
+    "revision": "ead20f049253daeab9c07f46fe25ff6528d4b3979e36ed7e19386ca7ff33a049",
+    "url": "https://blog.google/innovation-and-ai/technology/ai/2026-google-year-in-review/",
+    "title": "谷歌回顾智能体时代的年度研究进展"
+  },
+  "7d4d9ecdf3e68684": {
+    "revision": "615f155ccbf819a2541902884ca29e0ef63d75a95af8f917f9d576d5a8a55fe3",
+    "url": "https://www.theverge.com/ai-artificial-intelligence/1059029/anthropic-claude-conjectures-biology-hypotheses",
+    "title": "Anthropic 邀请研究人员检验由 Claude 提出的候选假说"
+  },
+  "3eb93149fd621fcb": {
+    "revision": "a84f04fc3e608d0d9159d0cd55a6b79e4fc229eb98c99e87e96e3b0bd7105350",
+    "url": "https://stratechery.com/2026/sharp-tech-on-video-building-new-computers-openais-skydive-and-claude-widgets-physical-world-moats/",
+    "title": "科技访谈讨论新型计算设备及智能交互界面"
+  },
+  "88243b2551bd3a7b": {
+    "revision": "8d9816b8fe992b68fbb252043216901a09334a4a34fe70b3bec903b2c72e9913",
+    "url": "https://openai.com/index/how-we-built-intelligent-ui",
+    "title": "OpenAI 介绍 ChatGPT 智能交互界面的工程设计"
+  },
+  "b08a8c21b977119f": {
+    "revision": "ad269561bb4b0a5b67b79140dcf48599cfa191ede8f5f8b8d880c0ff52150298",
+    "url": "https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/",
+    "title": "通过 Codex 调用模型的开源插件发布早期版本"
+  },
+  "84ad70cce9049cbe": {
+    "revision": "a5216f016a6fe180893f4d9fa0b33eca89f7c1039d8aa5dd8b00813a07ed8dd2",
+    "url": "https://www.ft.com/content/162b3a6b-db18-4194-8e7f-29e41be50ebd?syn-25a6b1a6=1",
+    "title": "金融时报报道 Anthropic 内部关于 AI 权利的讨论"
+  },
+  "cafa28babd98a68f": {
+    "revision": "869a332926143ff31c021618bfbe29c72cd2b2d7000acc88b151efa6f4765e02",
+    "url": "https://openai.com/business/customer-stories/qodo",
+    "title": "OpenAI 案例称 Qodo 代码审查速度提高且词元消耗下降"
+  },
+  "69748ed582278ac1": {
+    "revision": "3c69a362e2be30db0dcfa16da3689f2c99f50cfc28e521bd2710bcf2b857b0f6",
+    "url": "https://huggingface.co/blog/qwen4-harness-adapters",
+    "title": "研究者介绍以单一适配器支持 Qwen4 多种推理强度的编程任务"
+  },
+  "784bda58b724310b": {
+    "revision": "ae57db7552edfe59082fa6f8cf21994fd8334d0015be8ca8bd0abead7d3cdeb9",
+    "url": "https://www.dlnews.com/articles/regulation/wisdomtree-gets-sec-staff-no-action-letter-for-tokenized-etf/",
+    "title": "美国证券监管人员就 WisdomTree 代币化基金出具不采取行动函"
+  },
+  "7f74e397473d20f2": {
+    "revision": "1ac85f5188a7cafa1db145dc71602d3b5ce8d90ba0d043af56f022842be253ac",
+    "url": "https://www.dlnews.com/articles/regulation/occ-opens-stablecoin-licensing-under-genius-act/",
+    "title": "美国货币监理署启动稳定币许可申请"
+  },
+  "26040c66e29ca444": {
+    "revision": "938f81864af9a588e0d9fce5991fe6139fa9d0d74ac6891c81e04201c8bc8149",
+    "url": "https://huggingface.co/blog/allenai/molmo3-vllm",
+    "title": "开发者为 vLLM 中的 Molmo 3 增加分割和无文本指向功能"
+  },
+  "c55ac896ce09b958": {
+    "revision": "079e6ea767019d2bbe7803f41b47f8ef4cb3243ac31bcce26b6e336fb930fa8f",
+    "url": "https://blog.google/innovation-and-ai/technology/health/embeddinggemma-biomed/",
+    "title": "谷歌发布面向生物医学领域的向量模型"
+  },
+  "e5453592470cc1df": {
+    "revision": "a81f63ea3f7cf123f4015badade0dd359f5661233ef3515da684a0788805fdf7",
+    "url": "https://blog.google/products-and-platforms/products/search/google-finance-ios-app/",
+    "title": "谷歌财经推出苹果手机版应用，提供实时行情"
+  },
+  "f8f3724658972243": {
+    "revision": "1e9b24b6032cb798ec6f2dff85e7ed4ff429aa1801e8c8b658df4e2837b1e987",
+    "url": "https://newsletter.semianalysis.com/p/ingot-we-trust-musks-moves-towards",
+    "title": "半导体研究机构分析马斯克在美国太阳能产业的布局"
+  },
+  "0bf516877c72231c": {
+    "revision": "cf5fadda9ade2362e8ec493a5a0830493c168a4f0647a5ede518987b9292ee6f",
+    "url": "https://stratechery.com/2026/an-interview-with-amazon-ceo-andy-jassy-about-ai-investment-and-agentic-commerce/",
+    "title": "亚马逊首席执行官谈人工智能投资及智能体购物"
+  },
+  "699859a80f98f8df": {
+    "revision": "7c7789367eeaf734adc875ca95d01fa6b22885a979b4c3f99d9a9812d04cf550",
+    "url": "https://www.anthropic.com/conjectures",
+    "title": "Anthropic 发布 Claude 科学假说项目"
+  },
+  "f2fa605e58ec3ccf": {
+    "revision": "ed59883b2bf066f909b7a69a40994b487c82df906fb33a0c34af654528fe11c2",
+    "url": "https://deepmind.google/blog/introducing-gemini-live-duplex-1-and-gemini-live-1/",
+    "title": "谷歌发布 Gemini Live 系列实时对话模型"
+  },
+  "ec20092f3711ddfa": {
+    "revision": "8ce454dfc46996a1cd3f37cedc45193d518e5dd42746a7232e0a44de97b2e46a",
+    "url": "https://deepmind.google/blog/advancing-frontier-cyber-defense-with-gemini-titanium/",
+    "title": "谷歌介绍面向网络防御的 Gemini Titanium"
+  },
+  "6b3932f72a762300": {
+    "revision": "1af2cca86ff5c458ed06497c4c321cc95f3998b0c37ba7a022419607322a1dea",
+    "url": "https://a16zfrontier.com/posts/article/big-ideas-2027/",
+    "title": "加密投资机构展望下一年度技术趋势"
+  },
+  "cf141fdc12f8c7b1": {
+    "revision": "3c73ba66facf8404c4a31c478a83c59564523d17566f0f95d1e1092230852d74",
+    "url": "https://www.anthropic.com/news/model-hardware-standard-arm",
+    "title": "Anthropic 携手 Arm 推进模型硬件标准"
+  },
+  "9ffe27ef094a6aa3": {
+    "revision": "e459bfd254ce7f2ee2a07f9f65b055159dc72dd7bd6822dbd51698f788f7922b",
+    "url": "https://simonwillison.net/2026/Dec/15/fly-sprites-datasette-agent/",
+    "title": "开发者介绍如何为数据分析智能体隔离代码运行环境"
+  },
+  "6b2e7b3a5c370fec": {
+    "revision": "e6fc314a2cf0f3cdfe961031095919a47ccc63a27bb6b6d42fe53a19e764d689",
+    "url": "https://deepmind.google/blog/lyria-4-evolving-music-generation-into-co-production/",
+    "title": "谷歌发布音乐生成与协作模型 Lyria 4"
+  },
+  "8d7091e0a8d625d4": {
+    "revision": "8430fa14d1bdb16b8a1ff0c1cf24513210adaf9fed03d3811d990d1e38b5af04",
+    "url": "https://research.glassnode.com/the-week-onchain-week-50-2026/",
+    "title": "链上研究机构分析资金成本"
+  },
+  "93b7b93175665666": {
+    "revision": "01644ccbf30e3a31aba86b1c4bf200f4db639e75c494e591942d8bff1cf1fbd0",
+    "url": "https://www.interconnects.ai/p/can-you-trust-hugging-face-downloads",
+    "title": "研究者讨论模型下载量能否反映实际使用情况"
+  },
+  "3bf2390ef181a142": {
+    "revision": "f32c7c59f2e1fd4d2be5a95bc334025cbc95bed9c42df22fb1cc2a9ba9be5002",
+    "url": "https://cryptohayes.substack.com/p/santa-baby",
+    "title": "加密市场评论探讨美联储政策与资金面"
+  },
+  "753f06bdc4db4339": {
+    "revision": "62c564ed49fd24f6c6605e614c05f92f76dffaa214f474c2cbb7e6409e8e4f3e",
+    "url": "https://blogs.nvidia.com/blog/investing-when-models-keep-getting-better/",
+    "title": "英伟达讨论模型持续进步时企业如何安排技术投资"
+  },
+  "64226b11764c0f89": {
+    "revision": "460832caf9d2fbea57813b040cb27eefca80f065dcfd72254a8efc6041ccd92f",
+    "url": "https://research.glassnode.com/btc-market-pulse-week-51-2026/",
+    "title": "链上周报关注比特币价格企稳与资金流向"
+  },
+  "ff4daafcc383bc0f": {
+    "revision": "222bd6de44ebdf4791cf3ad1f9091e48f3ea92ae29e546f313a10bb808cbcf49",
+    "url": "https://www.interconnects.ai/p/latest-open-artifacts-26-new-deepseek",
+    "title": "开源周报追踪深度求索、通义千问等模型进展"
   }
 }
