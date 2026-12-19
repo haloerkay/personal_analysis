@@ -1,0 +1,138 @@
+{
+  "updated": "2026-12-19 15:43",
+  "items": [
+    {
+      "group": "us",
+      "symbol": "^NDX",
+      "label": "纳指100",
+      "price": 27826.76,
+      "pct": 1.53,
+      "time": "12-19 06:15",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "^GSPC",
+      "label": "标普500",
+      "price": 7301.33,
+      "pct": 1.46,
+      "time": "12-19 05:40",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "^ICESEMI",
+      "label": "NYSE半导体基准",
+      "price": 2278.58,
+      "pct": -0.13,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "SOXL",
+      "label": "SOXL（3x半导体）",
+      "price": 45.27,
+      "pct": 0.38,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "NVDA",
+      "label": "英伟达 NVDA",
+      "price": 141.22,
+      "pct": 2.5,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "MU",
+      "label": "美光 MU",
+      "price": 806.37,
+      "pct": -6.22,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "ANT",
+      "label": "Anthropic ANT",
+      "price": 155.07,
+      "pct": 12.78,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "crypto",
+      "symbol": "BTC-USD",
+      "label": "BTC",
+      "price": 47087.04,
+      "pct": 3.03,
+      "time": "12-19 15:42",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "crypto",
+      "symbol": "ETH-USD",
+      "label": "ETH",
+      "price": 1568.77,
+      "pct": 3.56,
+      "time": "12-19 15:42",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "crypto",
+      "symbol": "SOL-USD",
+      "label": "SOL",
+      "price": 60.26,
+      "pct": 4.45,
+      "time": "12-19 15:43",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "cn_hk",
+      "symbol": "000300",
+      "label": "沪深300",
+      "price": 3990.7,
+      "pct": -0.05,
+      "time": "12-18 15:43",
+      "source": "新浪行情"
+    },
+    {
+      "group": "cn_hk",
+      "symbol": "399006",
+      "label": "创业板指",
+      "price": 2338.39,
+      "pct": -1.19,
+      "time": "12-18 15:00",
+      "source": "新浪行情"
+    },
+    {
+      "group": "cn_hk",
+      "symbol": "000688",
+      "label": "科创50",
+      "price": 1343.9,
+      "pct": 0.28,
+      "time": "12-18 15:43",
+      "source": "新浪行情"
+    },
+    {
+      "group": "cn_hk",
+      "symbol": "HSTECH",
+      "label": "恒生科技",
+      "price": 3552.74,
+      "pct": -0.03,
+      "time": "12-18 16:09",
+      "source": "新浪行情"
+    }
+  ],
+  "fear_greed": {
+    "value": 12,
+    "label": "极度恐慌",
+    "time": "12-19 08:00",
+    "source": "Alternative.me"
+  },
+  "note": "每小时自动更新 · 仅作公开收盘/延迟快照参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。"
+}
