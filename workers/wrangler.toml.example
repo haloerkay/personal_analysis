@@ -13,7 +13,7 @@ DRY_RUN = "true"
 OKX_INST_TYPE = "SWAP"
 # Optional Secrets (set via `wrangler secret put`):
 # - OKX_UNIQUE_CODE (verified public lead-trader uniqueCode, NOT community profile ID)
-# - NOTIFY_WEBHOOK_URL (Feishu / Telegram / Bark endpoint)
+# - NOTIFY_WEBHOOK_URL (dedicated private Feishu bot endpoint)
 # - GITHUB_DISPATCH_TOKEN (fine-grained token for workflow_dispatch)
 # - GITHUB_REPO (e.g. "owner/repo")
 

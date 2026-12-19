@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {normalizePositions, diffPositions, evaluateOkxPayload} from "./src/index.js";
+const r={uniqueCode:"demo",instType:"SWAP",instId:"ETH-USDT-SWAP",subPosId:"1",posSide:"net",subPos:"-3",lever:"5"};
+const snap=(x)=>normalizePositions(x,"demo");
+assert.equal(evaluateOkxPayload({code:"0",data:[]}).status,"empty_uncertain");
+assert.equal(evaluateOkxPayload({code:"1",data:[r]}).ok,false);
+for(const bad of [[],[r,r],[{...r,subPos:""}],[{...r,uniqueCode:"other"}],Array(100).fill(r)]) assert.equal(snap(bad),null);
+const old=snap([r]);
+assert.deepEqual(diffPositions(old,old),[]);
+assert.equal(diffPositions(old,snap([{...r,lever:4,subPos:-2}])).length,2);
+assert.match(diffPositions(old,snap([{...r,subPos:2}]))[0],/方向/);
+assert.match(diffPositions(old,snap([{...r,subPosId:"2"}]))[1],/不可见/);
+console.log("Public snapshot checks passed");

@@ -25,3 +25,6 @@ jobs:
 
       - name: Run offline acceptance test
         run: python scripts/test_acceptance.py
+
+      - name: Check read-only position observer
+        run: node workers/test.mjs
