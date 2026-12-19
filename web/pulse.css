@@ -307,14 +307,19 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
   .rowfoot{font-size:12px}
 }
 
-.agenda{margin:0 0 20px;border:1px solid var(--line);padding:15px 20px;background:var(--panel)}
-.agenda summary{display:flex;cursor:pointer;align-items:center;gap:9px;list-style:none}
-.agenda summary::-webkit-details-marker{display:none}
-.agenda summary strong{display:flex;align-items:center;gap:9px;font-size:15px;margin-right:auto}
-.agenda summary svg,.agenda time,.agenda summary:after{color:var(--green)}
-.agenda summary:after{content:'＋';font-weight:bold}
-.agenda details[open] summary:after{content:'−'}
-.agenda summary+.event-row{margin-top:12px}
+.future-view main>.hero,.future-view main>.body,.future-view #marketPanel{display:none!important}
+.agenda{margin:24px auto;padding:24px 30px;max-width:960px}
+.agenda-head,.agenda-head h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.agenda-head{justify-content:space-between;padding-bottom:8px}
+.agenda-head h2{font-size:21px;margin:0}
+.agenda-head svg{color:var(--green);width:22px}
+.event-day{margin-top:20px}
+.event-day h3{font-size:14px;color:var(--green);border-radius:9px;background:var(--tag);padding:9px 12px}
+.event-day .event-row{padding:16px 12px;grid-template-columns:78px 1fr auto}
+.event-day .event-row:first-of-type{border-top:0}
+.event-day time{font-size:16px;color:var(--green)}
+.agenda-note{display:flex;justify-content:space-between;flex-wrap:wrap;gap:7px;font-size:12px;color:var(--soft);border-top:1px solid var(--line);padding:16px 0 0}
+.event-row{margin-top:12px}
 .event-row{display:grid;grid-template-columns:108px 1fr auto;align-items:center;gap:12px;border-top:1px solid var(--line);padding:11px 0;font-size:14px;color:var(--fg);text-decoration:none}
 .event-row time{font-size:13px;font-variant-numeric:tabular-nums;font-weight:650;white-space:pre}
 .event-row small{color:var(--soft)}
@@ -332,9 +337,9 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
 }
 
 
-@media(max-width:440px){
+@media(max-width:540px){
  header nav.wrap{display:grid;grid-template-columns:1fr auto;grid-template-rows:48px 36px;height:auto;gap:0}
- header #nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+ header #nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
  header #nav button{padding:0 3px;font-size:14px}
  header .actions{gap:6px}
  header .actions button{width:34px;height:34px}
@@ -350,3 +355,10 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
 .read-source{font-size:12px;margin-left:6px;padding:1px 3px;color:var(--green)}
 .read-source:hover{text-decoration:underline}
 @media(max-width:480px){.overview-panel{padding:16px}.ov-kicker .mini{font-size:11px;letter-spacing:0}}
+
+@media(max-width:620px){
+ .agenda-head h2{font-size:18px}
+ .event-day .event-row{grid-template-columns:54px minmax(0,1fr);padding:14px 5px;gap:4px 8px;line-height:1.6;font-size:14px}
+ .event-day .event-row time{font-size:14px}
+ .event-day .event-row small{grid-column:2}
+}

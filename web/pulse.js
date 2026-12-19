@@ -38,7 +38,7 @@ function weekdayLabel(dayStr){
 
 const todayCST=getTodayCST();
 // 3 mutually exclusive main views: brief | hot | feed (+ right-bar saved library)
-let view='brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
+let view=location.hash==='#future'?'future':'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
 let dateMode='day',selectedDate=todayCST,feedSort='time',onlyUnread=false;
 let loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
 let calOpen=false,calYear=Number(todayCST.slice(0,4)),calMonth=Number(todayCST.slice(5,7));
@@ -362,24 +362,42 @@ function renderOverview(){
   });
   panel.replaceChildren(k,el('div','ov-headline',ov.headline),list);
  }
- agenda.hidden=view!=='brief'||!d.calendar;
- if(agenda.hidden)return;
- const wasOpen=agenda.querySelector('details')?.open;
- const details=el('details'),head=el('summary'),title=el('strong','','未来七天重要事件');
- const events=d.calendar.events.filter(ev=>Date.parse(ev.time)>Date.now());
- icon(title,'cal');head.append(title,el('span','mini',events.length+' 项 · 北京时间'));
- details.open=wasOpen??false;details.append(head);
+ agenda.hidden=view!=='future';
+ document.body.classList.toggle('future-view',!agenda.hidden);
+ if(!agenda.hidden)renderAgenda();
+}
+
+function renderAgenda(){
+ const agenda=$('agenda'),cal=d.calendar||{events:[],missing:[]};
+ const start=Date.now(),end=start+7*86400000;
+ const events=cal.events.filter(ev=>Date.parse(ev.time)>start&&Date.parse(ev.time)<=end);
+ const title=el('h2','','未来七天重要事件'),head=el('div','agenda-head');
+ icon(title,'cal');
+ head.append(title,el('span','mini',events.length+' 项 · 北京时间'));
+ agenda.replaceChildren(head);
+ let day='',group;
  for(const ev of events){
+  const date=ev.time.slice(0,10);
+  if(day!==date){
+   day=date;group=el('section','event-day');
+   const label=day===getTodayCST()?'今天':'星期'+'日一二三四五六'[new Date(day+'T00:00:00Z').getUTCDay()];
+   group.append(el('h3','',day.slice(5,10).replace('-',' 月 ')+' 日 · '+label));
+   agenda.append(group);
+  }
   const row=el('a','event-row');
   row.href=ev.url;row.target='_blank';row.rel='noreferrer noopener';
-  const time=el('time','',ev.time.slice(5,10).replace('-','/')+'  '+ev.time.slice(11,16));time.dateTime=ev.time;
+  const time=el('time','',ev.time.slice(11,16));time.dateTime=ev.time;
   row.append(time,el('span','',ev.title),el('small','',ev.source+' ↗'));
-  details.append(row);
+  group.append(row);
  }
- if(!events.length)details.append(el('p','mini','本期尚无已确认的后续安排。'));
- if(d.calendar.missing.length)details.append(el('p','mini','本次未获取 · '+d.calendar.missing.join('、')));
- agenda.replaceChildren(details);
+ if(!events.length)agenda.append(el('p','empty','未来七天暂无已确认的事件。'));
+ const note=el('div','agenda-note');
+ note.append(el('span','','日程更新于 '+(cal.asof||d.generated).slice(0,16).replace('T',' ')+' · 点击事件查看官方公告'));
+ if(cal.missing.length)note.append(el('span','','本次未获取 · '+cal.missing.join('、')));
+ agenda.append(note);
 }
+setInterval(()=>{if(view==='future')renderAgenda()},60000);
+
 function renderTopicChips(container,withLabel=false){
  const topics=d.hot_topics||[];
  container.replaceChildren();
@@ -551,13 +569,20 @@ function renderExternalHotPanel(){
 }
 
 function render(){
- document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+ document.querySelectorAll('#nav button').forEach(b=>{
+  b.classList.toggle('active',b.dataset.view===view);
+  b.setAttribute('aria-selected',String(b.dataset.view===view));
+ });
+ if(isRemote&&(location.hash==='#future')!==(view==='future')){
+  history.replaceState(null,'',location.pathname+location.search+(view==='future'?'#future':''));
+ }
  updateSavedBadge();
  $('dateBar').hidden=(view!=='feed');
  $('hotBar').hidden=(view!=='hot');
  if(view!=='feed')closeCalendar();
  syncDateBar();
  renderOverview();
+ if(view==='future')return;
 
  $('hot24h').classList.toggle('on',hotWindow==='24h');
  $('hot7d').classList.toggle('on',hotWindow==='7d');
@@ -646,9 +671,9 @@ function render(){
 }
 
 $('more').onclick=()=>{limit+=12;render()};
-$('nav').onclick=e=>{if(e.target.dataset.view){view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;showUnheated=false;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
+$('nav').onclick=e=>{if(e.target.dataset.view){window.scrollTo(0,0);view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;showUnheated=false;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
 $('savedBtn').onclick=()=>{view=(view==='saved'?'brief':'saved');cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()};
-$('searchOpen').onclick=()=>{$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
+$('searchOpen').onclick=()=>{if(view==='future'){view='feed';dateMode='week';render()}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
 $('search').oninput=()=>{topicQuery='';if(view==='brief'&&$('search').value.trim()){view='feed';dateMode='week'}limit=12;render()};
 $('cancel').onclick=()=>{$('searchBox').hidden=true;$('search').value='';topicQuery='';render()};
 document.addEventListener('keydown',e=>{
@@ -660,6 +685,10 @@ document.addEventListener('keydown',e=>{
 async function share(text,okMsg='已复制链接'){try{await navigator.clipboard.writeText(text);toast(okMsg)}catch{window.prompt('复制内容',text)}}
 $('share').onclick=()=>share(location.protocol==='file:'?'https://haloerkay.github.io/personal_analysis/':location.href,'已复制页面链接');
 
+window.addEventListener('hashchange',()=>{
+ if(location.hash==='#future')$('nav').querySelector('[data-view="future"]').click();
+ else if(view==='future')$('nav').querySelector('[data-view="brief"]').click();
+});
 syncDateBar();
 render();
 refreshHourlyMarket(false);

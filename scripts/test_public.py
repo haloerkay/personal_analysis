@@ -357,4 +357,5 @@ assert len(feed["overview"]["bullets"]) == 4
 assert all(not i or i in feed["picks"] for i in feed["overview"]["ids"])
 assert "今日一页纸总览" in card_json
 assert "3 分钟速读" in (directory/"pulse.js").read_text(encoding="utf-8")
-assert index_html.index('id="overviewPanel"') < index_html.index('id="agenda"')
+assert 'data-view="future" role="tab" aria-controls="agenda">未来</button>' in index_html
+assert index_html.index('id="agenda"') < index_html.index('class="body"')
