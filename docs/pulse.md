@@ -11,12 +11,16 @@
   - **核心总结**（忠实来源事实与数字）
   - **核心看点** / **直接影响与潜在传导** / **反方视角与风险局限** / **后续可验证观察指标**
   - **核验说明与证据范围**（严格区分 `已核验正文`、`仅基于摘要` 与 `聚合线索`）
-- **后续自动分析配置（可选，0 元起步）**：
-  - 当前仓库已内置 `data/ai-analysis-cache.json`（已核验的公开新闻中文翻译与分析缓存）。
-  - 如需未来每轮自动抓取到的**新增外文/中文新闻**也自动生成高质量中文分析，可在 GitHub Repository Secrets 新增：
-    - `GEMINI_API_KEY`：从 [Google AI Studio](https://aistudio.google.com/) 获取（默认模型 `gemini-3.8-flash`，可在 Variables 中用 `GEMINI_MODEL` 覆盖）；*注意：免费层请求可能被用于产品改进，严禁传入任何私人数据。*
-    - 或改用任意 OpenAI 兼容接口：`OPENAI_API_KEY`（可选 Variables：`OPENAI_BASE_URL`、`OPENAI_MODEL`）。
-  - 未配置密钥且缓存未命中时，程序**绝不编造假分析**，仅诚实标注“暂未生成 AI 深度分析”。
+- **后续自动分析配置（全量中英文必分析 + 缓存持久化）**：
+  - 当前仓库已内置 `data/ai-analysis-cache.json`（初始基线缓存）；GitHub Actions 通过 **`actions/cache`** 持久化 `.cache/ai-analysis-cache.json`（每篇只分析一次，不重复消耗额度，45 天滚动清理）。
+  - **不再跳过中文，也不设单轮 12 篇上限**：只要命中未缓存条目（不论中英文），按焦点优先、最新优先顺序逐篇分析；默认间隔 `6.5` 秒礼貌限速。遇到 **HTTP 429**（瞬时限流重试 1 次，日配额耗尽则立即暂停并保存已完成结果，留到下轮自动续跑）。
+  - 环境变量/GitHub 配置：
+    - Secret `GEMINI_API_KEY`：从 [Google AI Studio](https://aistudio.google.com/) 纯净免费项目（**不绑卡**）获取；*注意：免费层请求可能被用于产品改进，严禁传入任何私人数据。*
+    - Variable `GEMINI_MODEL`：默认 **`gemini-helium`**。
+    - Variable `GEMINI_THINKING_LEVEL`：支持 `minimal` / `low` / **`medium`（默认）** / `high` / `xhigh`。
+    - 可选 Variable `GEMINI_REQUEST_INTERVAL_SEC`（默认 `6.5`）、`GEMINI_MAX_LIVE_CALLS`（默认 `0`，即不限制）。
+    - 或改用任意 OpenAI 兼容接口：Secret `OPENAI_API_KEY`（可选 Variables：`OPENAI_BASE_URL`、`OPENAI_MODEL`）。
+  - 未配置密钥、缓存未命中或本轮触发 `429` 暂停时，程序**绝不编造假分析**，仅诚实标注“暂未生成 AI 深度分析”。
 
 ## 飞书群卡片推送
 

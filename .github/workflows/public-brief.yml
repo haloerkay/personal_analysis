@@ -18,7 +18,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: write
@@ -30,14 +30,31 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build Chinese brief & run optional AI analysis
+      - name: Restore persistent AI analysis cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/ai-analysis-cache.json
+          key: ai-analysis-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ai-analysis-cache-
+      - name: Build Chinese brief & analyze every uncached story (ZH & EN)
         env:
+          AI_CACHE_PATH: .cache/ai-analysis-cache.json
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-helium' }}
+          GEMINI_THINKING_LEVEL: ${{ vars.GEMINI_THINKING_LEVEL || 'medium' }}
+          GEMINI_REQUEST_INTERVAL_SEC: ${{ vars.GEMINI_REQUEST_INTERVAL_SEC || '6.5' }}
+          GEMINI_MAX_LIVE_CALLS: ${{ vars.GEMINI_MAX_LIVE_CALLS || '0' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
         run: python3 scripts/build_public.py
+      - name: Save persistent AI analysis cache (survives 429 or downstream errors)
+        if: always() && hashFiles('.cache/ai-analysis-cache.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/ai-analysis-cache.json
+          key: ai-analysis-cache-${{ github.run_id }}-${{ github.run_attempt }}
       - run: node --check web/pulse.js && python3 scripts/test_public.py
       - uses: actions/upload-pages-artifact@v4
         with:

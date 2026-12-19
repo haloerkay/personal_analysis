@@ -6,6 +6,7 @@ No local account data, private positions, or secrets are ever included.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from collections import Counter
@@ -254,15 +255,23 @@ def main() -> None:
     pick_ids = [r["id"] for r in top]
 
     source_names = {s["id"]: s["name"] for s in states}
-    # Apply verified cached Chinese translations & AI analyses; call live LLM API only if secret is configured.
-    live_analyzed = apply_cached_or_live_analyses(
+    raw_cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0").strip()
+    try:
+        max_live_calls = max(0, int(raw_cap)) if raw_cap else 0
+    except ValueError:
+        max_live_calls = 0
+
+    # Apply merged seed + runtime cache, then analyze EVERY uncached story (Chinese & English alike).
+    # Stops cleanly on HTTP 429 and persists completed items to .cache/ai-analysis-cache.json.
+    ai_stats = apply_cached_or_live_analyses(
         rows,
         pick_ids=pick_ids,
         source_names=source_names,
         user_agent=CONFIG["user_agent"],
-        max_live_calls=12,
-        persist_cache=False,  # Actions runner is ephemeral; keep repo clean unless explicitly updated.
+        max_live_calls=max_live_calls,
+        persist_cache=True,
     )
+    live_analyzed = ai_stats["live_done"]
 
     # Strip internal raw_summary from public feed payload to keep it compact.
     public_rows = []

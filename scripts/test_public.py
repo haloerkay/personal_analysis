@@ -1,12 +1,24 @@
-"""Test generated all-Chinese public files, AI analysis validator, and mocked Feishu card delivery."""
+"""Test generated all-Chinese public files, gemini-helium analysis flow, 429 pause/resume, and Feishu card delivery."""
 
 from __future__ import annotations
 
 import json
 import os
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
-from analyze_public import has_chinese, validate_analysis
+from analyze_public import (
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_GEMINI_THINKING_LEVEL,
+    RateLimitError,
+    apply_cached_or_live_analyses,
+    build_gemini_payload,
+    extract_gemini_text,
+    has_chinese,
+    load_merged_cache,
+    validate_analysis,
+)
 from feishu_digest import ROOT, SITE, build_card_payload, build_text, deliver
 
 directory = ROOT / "reports/live/pages"
@@ -26,19 +38,41 @@ assert all(s["url"].startswith(("https://", "http://")) for s in feed["stories"]
 index_html = (directory / "index.html").read_text(encoding="utf-8")
 assert "脉动情报" in index_html and "DAILY BRIEF" not in index_html and "PULSE &nbsp;" not in index_html
 
-# Verify AI analysis validator accepts grounded Chinese output and rejects hype/untranslated output
-ok_valid, cleaned, _ = validate_analysis(
+# Verify gemini-helium defaults and thinkingConfig payload + thought-part skipping
+assert DEFAULT_GEMINI_MODEL == "gemini-helium"
+assert DEFAULT_GEMINI_THINKING_LEVEL == "medium"
+g_payload = build_gemini_payload("test prompt", "medium")
+assert g_payload["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "medium"
+extracted = extract_gemini_text(
     {
-        "title_zh": "美光发布 2027 财年一季度财报",
-        "summary_zh": "美光 2027 财年第一季度营收 636.13 亿美元，高于上季 542.29 亿美元，毛利率为 86.7%。",
-        "evidence_scope": "已核验正文",
-        "credibility": "监管披露",
-        "importance": "营收环比继续增长并创季度新高。",
-        "impact": "反映高带宽存储与 AI 服务器需求仍具韧性。",
-        "risk": "高盈利水平能否维持以及后续扩产周期仍需观察。",
-        "watch": "下季度实际营收与 HBM 出货指引。",
-        "note": "仅基于公开财报摘要，不包含市场一致预期对比。",
-    },
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "internal reasoning..."},
+                        {"text": '{"title_zh":"测试标题"}'},
+                    ]
+                }
+            }
+        ]
+    }
+)
+assert extracted == '{"title_zh":"测试标题"}'
+
+# Verify AI analysis validator accepts grounded Chinese output and rejects hype/untranslated output
+sample_analysis = {
+    "title_zh": "美光发布 2027 财年一季度财报",
+    "summary_zh": "美光 2027 财年第一季度营收 636.13 亿美元，高于上季 542.29 亿美元，毛利率为 86.7%。",
+    "evidence_scope": "已核验正文",
+    "credibility": "监管披露",
+    "importance": "营收环比继续增长并创季度新高。",
+    "impact": "反映高带宽存储与 AI 服务器需求仍具韧性。",
+    "risk": "高盈利水平能否维持以及后续扩产周期仍需观察。",
+    "watch": "下季度实际营收与 HBM 出货指引。",
+    "note": "仅基于公开财报摘要，不包含市场一致预期对比。",
+}
+ok_valid, cleaned, _ = validate_analysis(
+    sample_analysis,
     "Revenue 636.13 billion 542.29 billion gross margin 86.7% FY2027 Q1",
 )
 assert ok_valid and has_chinese(cleaned["title_zh"])
@@ -59,11 +93,87 @@ ok_bad, _, errs_bad = validate_analysis(
 )
 assert not ok_bad and errs_bad
 
+# Verify Chinese stories are NOT skipped, and HTTP 429 pauses remaining live calls while saving progress.
+with tempfile.TemporaryDirectory() as tmp:
+    rt_cache = Path(tmp) / "ai-cache.json"
+    stories = [
+        {
+            "id": "zh1",
+            "title": "这是一篇未缓存的中文科技新闻测试",
+            "orig_title": "这是一篇未缓存的中文科技新闻测试",
+            "url": "https://example.com/zh-1",
+            "source": "ithome",
+            "time": "2026-12-19T14:00:00+08:00",
+            "kind": "媒体",
+            "summary": "中文摘要测试",
+            "raw_summary": "中文摘要测试",
+            "translated": True,
+            "analysis": None,
+        },
+        {
+            "id": "zh2",
+            "title": "第二篇中文新闻触发限流测试",
+            "orig_title": "第二篇中文新闻触发限流测试",
+            "url": "https://example.com/zh-2",
+            "source": "ithome",
+            "time": "2026-12-19T13:00:00+08:00",
+            "kind": "媒体",
+            "summary": "第二篇摘要",
+            "raw_summary": "第二篇摘要",
+            "translated": True,
+            "analysis": None,
+        },
+        {
+            "id": "zh3",
+            "title": "第三篇应因限流暂停跳过",
+            "orig_title": "第三篇应因限流暂停跳过",
+            "url": "https://example.com/zh-3",
+            "source": "ithome",
+            "time": "2026-12-19T12:00:00+08:00",
+            "kind": "媒体",
+            "summary": "第三篇摘要",
+            "raw_summary": "第三篇摘要",
+            "translated": True,
+            "analysis": None,
+        },
+    ]
+    calls: list[str] = []
+
+    def fake_analyze(story, source_name, user_agent):
+        calls.append(story["id"])
+        if story["id"] == "zh2":
+            raise RateLimitError("HTTP 429: per day quota", is_daily_quota=True)
+        out = dict(sample_analysis)
+        out["source_title"] = story["orig_title"]
+        out["analyzer"] = "Gemini API（gemini-helium · medium）"
+        out["verified_at"] = "2026-12-19 14:55 CST"
+        return out
+
+    with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "AI_CACHE_PATH": str(rt_cache)}), patch(
+        "analyze_public.analyze_story_with_env", side_effect=fake_analyze
+    ):
+        stats = apply_cached_or_live_analyses(
+            stories,
+            pick_ids=["zh1"],
+            source_names={"ithome": "IT之家"},
+            user_agent="test-agent",
+            max_live_calls=0,
+            persist_cache=True,
+            interval_sec=0.0,
+            sleep_fn=lambda _: None,
+        )
+    assert stats["live_done"] == 1 and stats["rate_limited"] is True and stats["remaining_uncached"] == 2, stats
+    assert calls == ["zh1", "zh2"], f"Expected zh3 to be skipped after daily 429 pause, got {calls}"
+    assert rt_cache.is_file() and stories[0]["analysis"] is not None and stories[1]["analysis"] is None
+    merged = load_merged_cache(seed_path=Path(tmp) / "missing.json", runtime_path=rt_cache)
+    from analyze_public import cache_key_for_story, load_cache
+    assert cache_key_for_story(stories[0]) in merged
+    assert len(merged) == len(load_cache()) + 1
+
 # Verify Feishu interactive card payload & text fallback
 card = build_card_payload(feed)
 assert card["msg_type"] == "interactive"
-header_title = card["card"]["header"]["title"]["content"]
-assert "科技简报" in header_title
+assert "科技简报" in card["card"]["header"]["title"]["content"]
 card_json = json.dumps(card, ensure_ascii=False)
 assert SITE in card_json and "原文地址" in card_json and len(card_json.encode("utf-8")) < 28000
 
@@ -94,4 +204,4 @@ with patch.dict(
     deliver(card)
     assert post.call_count == 2
 
-print("Public Chinese feed, AI analysis validator, and mocked Feishu card delivery passed.")
+print("Public Chinese feed, gemini-helium 429 pause/resume, and mocked Feishu card delivery passed.")

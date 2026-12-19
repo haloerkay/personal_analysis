@@ -1,16 +1,21 @@
-"""Evidence-grounded Chinese translation & AI analysis for public news stories.
+"""Evidence-grounded Chinese translation & AI analysis for all public news stories (ZH & EN).
 
 Zero external dependencies (Python stdlib only).
 Supports:
-  - Gemini API via GEMINI_API_KEY (default model: gemini-3.8-flash)
+  - Gemini API via GEMINI_API_KEY
+      Default model: gemini-helium
+      Thinking level via GEMINI_THINKING_LEVEL (minimal | low | medium | high | xhigh; default: medium)
   - OpenAI-compatible Chat Completions API via OPENAI_API_KEY (+ optional OPENAI_BASE_URL / OPENAI_MODEL)
 
-Safety & honesty guarantees:
-  - Strictly public news only; never reads personal accounts, keys, or private files.
-  - Uses data/ai-analysis-cache.json so unchanged items consume zero API quota.
-  - Never fabricates an AI analysis when no API key is set (returns cached entry or None).
-  - Runs programmatic checks for Chinese coverage, required fields, banned hype phrases,
-    and numeric tokens not found in the source text.
+Key guarantees:
+  - Analyzes EVERY uncached story regardless of language (Chinese and English alike).
+  - Merges committed baseline seed cache (data/ai-analysis-cache.json) with persistent runtime cache
+    (.cache/ai-analysis-cache.json, persisted via actions/cache in GitHub Actions) so each article is
+    analyzed only once.
+  - Saves cache incrementally after every successful API call.
+  - Applies polite request spacing and backoff; on persistent HTTP 429 (rate limit / daily quota),
+    pauses remaining live calls cleanly for this run and resumes next run with zero wasted calls.
+  - Never fabricates an AI analysis when no API key is configured or quota is paused.
 """
 
 from __future__ import annotations
@@ -22,19 +27,28 @@ import json
 import os
 import re
 import socket
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from common import CST
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE_PATH = ROOT / "data" / "ai-analysis-cache.json"
+SEED_CACHE_PATH = ROOT / "data" / "ai-analysis-cache.json"
+DEFAULT_RUNTIME_CACHE_PATH = ROOT / ".cache" / "ai-analysis-cache.json"
 
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_MODEL = "gemini-helium"
+DEFAULT_GEMINI_THINKING_LEVEL = "medium"
+VALID_THINKING_LEVELS = {"minimal", "low", "medium", "high", "xhigh"}
+
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_OPENAI_MODEL = "gpt-5-mini"
+
+DEFAULT_REQUEST_INTERVAL_SEC = 6.5
+MAX_CACHE_AGE_DAYS = 45
 
 REQUIRED_FIELDS = (
     "title_zh",
@@ -53,13 +67,34 @@ VALID_SCOPES = {"已核验正文", "仅基于摘要", "聚合线索"}
 VALID_CREDIBILITY = {"官方一手", "监管披露", "权威媒体", "聚合转载", "待核实"}
 
 
+class RateLimitError(RuntimeError):
+    """Raised when the AI provider returns HTTP 429."""
+
+    def __init__(self, detail: str, retry_after_sec: float | None = None, is_daily_quota: bool = False) -> None:
+        super().__init__(detail)
+        self.retry_after_sec = retry_after_sec
+        self.is_daily_quota = is_daily_quota
+
+
+def get_runtime_cache_path() -> Path:
+    raw = os.getenv("AI_CACHE_PATH", "").strip()
+    return Path(raw) if raw else DEFAULT_RUNTIME_CACHE_PATH
+
+
+def get_gemini_config() -> tuple[str, str]:
+    model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    level = os.getenv("GEMINI_THINKING_LEVEL", DEFAULT_GEMINI_THINKING_LEVEL).strip().lower()
+    if level not in VALID_THINKING_LEVELS:
+        level = DEFAULT_GEMINI_THINKING_LEVEL
+    return model, level
+
+
 def cache_key_for_story(story: dict) -> str:
     raw_title = story.get("orig_title") or story.get("title") or ""
-    raw_summary = story.get("raw_summary") or story.get("summary") or ""
     return hashlib.sha256(f"{story.get('url', '')}\n{raw_title}".encode("utf-8")).hexdigest()[:24]
 
 
-def load_cache(path: Path = CACHE_PATH) -> dict[str, dict]:
+def _read_cache_file(path: Path) -> dict[str, dict]:
     if not path.is_file():
         return {}
     try:
@@ -70,13 +105,44 @@ def load_cache(path: Path = CACHE_PATH) -> dict[str, dict]:
         return {}
 
 
-def save_cache(entries: dict[str, dict], path: Path = CACHE_PATH) -> None:
+def load_cache(path: Path = SEED_CACHE_PATH) -> dict[str, dict]:
+    return _read_cache_file(path)
+
+
+def load_merged_cache(seed_path: Path = SEED_CACHE_PATH, runtime_path: Path | None = None) -> dict[str, dict]:
+    merged = _read_cache_file(seed_path)
+    rt_path = runtime_path if runtime_path is not None else get_runtime_cache_path()
+    if rt_path != seed_path:
+        merged.update(_read_cache_file(rt_path))
+    return merged
+
+
+def _prune_old_entries(entries: dict[str, dict], max_age_days: int = MAX_CACHE_AGE_DAYS) -> dict[str, dict]:
+    cutoff = datetime.now(CST) - timedelta(days=max_age_days)
+    kept: dict[str, dict] = {}
+    for key, val in entries.items():
+        if not isinstance(val, dict):
+            continue
+        ts_raw = str(val.get("verified_at", "")).replace(" CST", "").strip()
+        if ts_raw:
+            try:
+                dt = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M").replace(tzinfo=CST)
+                if dt < cutoff:
+                    continue
+            except ValueError:
+                pass
+        kept[key] = val
+    return kept
+
+
+def save_cache(entries: dict[str, dict], path: Path = SEED_CACHE_PATH) -> None:
+    pruned = _prune_old_entries(entries)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": "1.0",
         "updated_at": datetime.now(CST).isoformat(timespec="seconds"),
         "notes": "Public news Chinese translation and evidence-grounded AI analysis cache. Contains no private data.",
-        "entries": dict(sorted(entries.items())),
+        "entries": dict(sorted(pruned.items())),
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -123,16 +189,16 @@ def fetch_article_text(url: str, user_agent: str, max_chars: int = 6000, timeout
 
 def _build_prompt(story: dict, source_name: str, evidence_text: str, evidence_scope: str) -> str:
     return (
-        "你是一位严谨的科技与金融研究编辑。请仅基于以下提供的公开材料，输出简体中文的忠实翻译、事实总结与克制、高质量、可核验的深度分析。\n"
+        "你是一位严谨的科技与金融研究编辑。请仅基于以下提供的公开材料，输出简体中文的忠实整理、事实总结与克制、高质量、可核验的深度分析（无论原文是中文还是英文都必须给出完整深度分析）。\n"
         "严格要求：\n"
-        "1. 全部字段必须使用自然、准确的简体中文（仅允许保留必要专有名词/代码/单位，如 NVDA、MU、ANT、SOXL、BTC、ETH、SOL、SEC 8-K、HBM、API、token）。\n"
+        "1. 全部字段必须使用自然、准确的简体中文（仅保留必要专有名词/代码/单位，如 NVDA、MU、ANT、SOXL、BTC、ETH、SOL、SEC 8-K、HBM、API、token）。\n"
         "2. 严禁编造材料中未出现的数字、日期、人物引述、财报指引或市场一致预期。\n"
         "3. 若材料仅为摘要或聚合线索，必须在 note 中明确写出局限性与待核实点。\n"
         "4. 涉及 SOXL 时须对照 NYSE Semiconductor Index 单日 300% 目标，禁止单股涨幅直接乘三。\n"
-        "5. 涉及 13F 须注明季末与披露日及股数/市值区分；涉及链上转账须注明转账不等于卖出；涉及期权大单须注明开平仓与对冲不确定性。\n"
+        "5. 涉及 13F 须注明季末与披露日及股数/市值区分；涉及链上转账须注明转账不等于卖出；涉及期权大单须注明开平仓与对冲不确定性；涉及 Form 4 不得臆测减持原因。\n"
         "6. 严禁给出交易指令或夸大情绪词汇（如稳赚、必涨、立刻买入、梭哈）。\n"
         "7. 仅返回合法 JSON 对象，包含以下字段（全部为非空字符串）：\n"
-        '   "title_zh": "准确的简体中文标题",\n'
+        '   "title_zh": "准确的简体中文标题（若原标题已为中文且准确，可保留或微调更清晰）",\n'
         '   "summary_zh": "忠实于材料的中文核心总结（80-180字，只放事实与数据）",\n'
         '   "evidence_scope": "已核验正文 或 仅基于摘要 或 聚合线索",\n'
         '   "credibility": "官方一手 或 监管披露 或 权威媒体 或 聚合转载 或 待核实",\n'
@@ -159,6 +225,21 @@ def _extract_json_object(text: str) -> dict:
     if start < 0 or end <= start:
         raise ValueError("LLM output did not contain a JSON object.")
     return json.loads(text[start : end + 1])
+
+
+def extract_gemini_text(response_data: dict) -> str:
+    """Extract non-thought text parts from a Gemini generateContent JSON response."""
+    candidates = response_data.get("candidates") or []
+    if not candidates:
+        raise ValueError("Gemini response contained no candidates.")
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    non_thought = [p["text"] for p in parts if isinstance(p, dict) and not p.get("thought") and isinstance(p.get("text"), str)]
+    if non_thought:
+        return "\n".join(non_thought).strip()
+    fallback = [p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)]
+    if fallback:
+        return fallback[-1].strip()
+    raise ValueError("Gemini candidate contained no text parts.")
 
 
 def validate_analysis(obj: dict, source_text: str) -> tuple[bool, dict, list[str]]:
@@ -193,7 +274,6 @@ def validate_analysis(obj: dict, source_text: str) -> tuple[bool, dict, list[str
         if bad in joined:
             return False, {}, [f"banned_phrase:{bad}"]
 
-    # Lightweight numeric grounding check on summary_zh (ignore common single digits / years like 2026).
     src_norm = (source_text or "").replace(",", "")
     for num in set(re.findall(r"\d+(?:\.\d+)?%?", cleaned["summary_zh"].replace(",", ""))):
         base = num.rstrip("%")
@@ -212,24 +292,58 @@ def validate_analysis(obj: dict, source_text: str) -> tuple[bool, dict, list[str
     return True, cleaned, warnings
 
 
-def _call_gemini(prompt: str, api_key: str, model: str, timeout: int = 30) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:generateContent"
-    body = {
+def build_gemini_payload(prompt: str, thinking_level: str = DEFAULT_GEMINI_THINKING_LEVEL) -> dict:
+    level = thinking_level.lower().strip()
+    if level not in VALID_THINKING_LEVELS:
+        level = DEFAULT_GEMINI_THINKING_LEVEL
+    return {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"},
+        "generationConfig": {
+            "temperature": 0.15,
+            "responseMimeType": "application/json",
+            "thinkingConfig": {"thinkingLevel": level},
+        },
     }
+
+
+def _parse_http_error(exc: urllib.error.HTTPError) -> tuple[str, float | None, bool]:
+    retry_raw = exc.headers.get("Retry-After") if exc.headers else None
+    retry_after: float | None = None
+    if retry_raw:
+        try:
+            retry_after = float(retry_raw)
+        except ValueError:
+            retry_after = None
+    try:
+        body_text = exc.read(1000).decode("utf-8", errors="replace")
+    except Exception:
+        body_text = ""
+    compact = re.sub(r"\s+", " ", body_text)[:240]
+    is_daily = bool(re.search(r"PerDay|per day|daily|RPD", body_text, re.I))
+    return compact, retry_after, is_daily
+
+
+def _call_gemini(prompt: str, api_key: str, model: str, thinking_level: str, timeout: int = 45) -> dict:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:generateContent"
+    body = build_gemini_payload(prompt, thinking_level)
     req = urllib.request.Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.load(resp)
-    text = data["candidates"][0]["content"]["parts"][0]["text"]
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        detail, retry_after, is_daily = _parse_http_error(exc)
+        if exc.code == 429:
+            raise RateLimitError(f"HTTP 429: {detail}", retry_after_sec=retry_after, is_daily_quota=is_daily) from None
+        raise RuntimeError(f"Gemini HTTP {exc.code}: {detail}") from None
+    text = extract_gemini_text(data)
     return _extract_json_object(text)
 
 
-def _call_openai_compat(prompt: str, api_key: str, base_url: str, model: str, timeout: int = 30) -> dict:
+def _call_openai_compat(prompt: str, api_key: str, base_url: str, model: str, timeout: int = 45) -> dict:
     url = base_url.rstrip("/") + "/chat/completions"
     body = {
         "model": model,
@@ -245,8 +359,14 @@ def _call_openai_compat(prompt: str, api_key: str, base_url: str, model: str, ti
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.load(resp)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        detail, retry_after, is_daily = _parse_http_error(exc)
+        if exc.code == 429:
+            raise RateLimitError(f"HTTP 429: {detail}", retry_after_sec=retry_after, is_daily_quota=is_daily) from None
+        raise RuntimeError(f"OpenAI-compatible HTTP {exc.code}: {detail}") from None
     text = data["choices"][0]["message"]["content"]
     return _extract_json_object(text)
 
@@ -274,9 +394,9 @@ def analyze_story_with_env(story: dict, source_name: str, user_agent: str) -> di
     prompt = _build_prompt(story, source_name, evidence_text, evidence_scope)
 
     if gemini_key:
-        model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
-        raw_obj = _call_gemini(prompt, gemini_key, model)
-        analyzer = f"Gemini API（{model}）"
+        model, thinking_level = get_gemini_config()
+        raw_obj = _call_gemini(prompt, gemini_key, model, thinking_level)
+        analyzer = f"Gemini API（{model} · {thinking_level}）"
     else:
         base_url = os.getenv("OPENAI_BASE_URL", DEFAULT_OPENAI_BASE_URL).strip() or DEFAULT_OPENAI_BASE_URL
         model = os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
@@ -299,24 +419,41 @@ def apply_cached_or_live_analyses(
     pick_ids: list[str],
     source_names: dict[str, str],
     user_agent: str,
-    max_live_calls: int = 12,
+    max_live_calls: int = 0,
     persist_cache: bool = True,
-) -> int:
-    """Attach Chinese translation and AI analysis to stories in place.
+    interval_sec: float | None = None,
+    sleep_fn=time.sleep,
+) -> dict:
+    """Attach Chinese translation and AI analysis to EVERY story (Chinese and English).
 
-    Returns the number of stories that received a new live API analysis.
+    Args:
+        max_live_calls: 0 means unlimited (analyze every uncached story until done or rate-limited).
+        persist_cache: When True, writes merged cache incrementally to runtime cache path.
     """
-    cache = load_cache()
+    runtime_path = get_runtime_cache_path()
+    cache = load_merged_cache(SEED_CACHE_PATH, runtime_path)
     has_provider = bool(os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("OPENAI_API_KEY", "").strip())
+    if interval_sec is None:
+        raw_interval = os.getenv("GEMINI_REQUEST_INTERVAL_SEC", "").strip()
+        try:
+            interval_sec = float(raw_interval) if raw_interval else DEFAULT_REQUEST_INTERVAL_SEC
+        except ValueError:
+            interval_sec = DEFAULT_REQUEST_INTERVAL_SEC
+
+    # Prioritize top picks first, then newest stories (do NOT skip Chinese stories).
     pick_set = set(pick_ids)
-    # Prioritize picks first, then English titles that still need translation.
     ordered = sorted(
         stories,
-        key=lambda s: (0 if s["id"] in pick_set else 1, 0 if not has_chinese(s.get("title", ""), 2) else 1),
+        key=lambda s: (0 if s["id"] in pick_set else 1, -datetime.fromisoformat(s["time"]).timestamp()),
     )
 
+    cached_hits = 0
     live_done = 0
-    cache_dirty = False
+    failed = 0
+    remaining_uncached = 0
+    rate_limited = False
+    made_live_request = False
+
     for story in ordered:
         key = cache_key_for_story(story)
         cached = cache.get(key)
@@ -327,25 +464,64 @@ def apply_cached_or_live_analyses(
             if ok:
                 cleaned["analyzer"] = cached.get("analyzer", "已核验缓存分析")
                 cleaned["verified_at"] = cached.get("verified_at", "")
-                # Preserve original note if it already includes grounding notes
                 cleaned["note"] = cached.get("note", cleaned["note"])
                 _attach_analysis(story, cleaned)
+                cached_hits += 1
                 continue
 
-        if has_provider and live_done < max_live_calls:
+        if not has_provider or rate_limited or (max_live_calls > 0 and live_done >= max_live_calls):
+            remaining_uncached += 1
+            continue
+
+        if made_live_request and interval_sec > 0:
+            sleep_fn(interval_sec)
+
+        result = None
+        for attempt in range(2):
+            made_live_request = True
             try:
                 result = analyze_story_with_env(story, source_names.get(story["source"], story["source"]), user_agent)
-                if result:
-                    cache[key] = result
-                    cache_dirty = True
-                    live_done += 1
-                    _attach_analysis(story, result)
+                break
+            except RateLimitError as exc:
+                if exc.is_daily_quota or attempt == 1:
+                    print(f"Rate limit/quota reached at {story.get('id')}; pausing remaining live calls: {exc}")
+                    rate_limited = True
+                    break
+                wait_sec = min(max(exc.retry_after_sec or 15.0, 5.0), 25.0)
+                print(f"Transient HTTP 429 for {story.get('id')}; backing off {wait_sec:.0f}s before 1 retry.")
+                sleep_fn(wait_sec)
             except Exception as exc:
                 print(f"Live AI analysis skipped for {story.get('id')}: {type(exc).__name__}: {exc}")
+                failed += 1
+                break
 
-    if cache_dirty and persist_cache:
-        save_cache(cache)
-    return live_done
+        if result:
+            cache[key] = result
+            live_done += 1
+            _attach_analysis(story, result)
+            if persist_cache:
+                save_cache(cache, runtime_path)
+        else:
+            remaining_uncached += 1
+
+    # Always emit a merged runtime cache file when persisting so actions/cache stays warm.
+    if persist_cache and cache:
+        save_cache(cache, runtime_path)
+
+    model_label = get_gemini_config()[0] if os.getenv("GEMINI_API_KEY", "").strip() else os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
+    level_label = get_gemini_config()[1] if os.getenv("GEMINI_API_KEY", "").strip() else "n/a"
+    stats = {
+        "cached_hits": cached_hits,
+        "live_done": live_done,
+        "failed": failed,
+        "remaining_uncached": remaining_uncached,
+        "rate_limited": rate_limited,
+        "model": model_label if has_provider else "none",
+        "thinking_level": level_label if has_provider else "none",
+        "cache_path": str(runtime_path) if persist_cache else "memory_only",
+    }
+    print(f"AI analysis summary: {json.dumps(stats, ensure_ascii=False)}")
+    return stats
 
 
 def _attach_analysis(story: dict, entry: dict) -> None:

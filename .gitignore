@@ -19,6 +19,7 @@ config/private*.json
 *.sqlite
 *.sqlite3
 *.db
+.cache/
 reports/live/
 reports/*.tmp
 .wrangler/
