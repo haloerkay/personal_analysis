@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-19 20:29",
+  "updated": "2026-12-19 21:58",
   "items": [
     {
       "group": "us",
@@ -21,11 +21,20 @@
     },
     {
       "group": "us",
-      "symbol": "^ICESEMI",
-      "label": "NYSE半导体基准",
-      "price": 2278.58,
-      "pct": -0.13,
+      "symbol": "^ICESEMIT",
+      "label": "纽约半导体总回报",
+      "price": 2863.14,
+      "pct": -0.0,
       "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "^IXIC",
+      "label": "纳斯达克综合",
+      "price": 24888.18,
+      "pct": 1.92,
+      "time": "12-19 06:15",
       "source": "Yahoo Finance"
     },
     {
@@ -68,27 +77,108 @@
       "group": "crypto",
       "symbol": "BTC-USD",
       "label": "BTC",
-      "price": 47070.4,
-      "pct": 2.99,
-      "time": "12-19 20:29",
+      "price": 47265.16,
+      "pct": 3.42,
+      "time": "12-19 21:58",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "ETH-USD",
       "label": "ETH",
-      "price": 1560.24,
-      "pct": 3.0,
-      "time": "12-19 20:29",
+      "price": 1561.77,
+      "pct": 3.1,
+      "time": "12-19 21:58",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "SOL-USD",
       "label": "SOL",
-      "price": 60.28,
-      "pct": 4.48,
-      "time": "12-19 20:28",
+      "price": 60.3,
+      "pct": 4.52,
+      "time": "12-19 21:58",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "AMD",
+      "label": "超威半导体 AMD",
+      "price": 512.84,
+      "pct": 1.12,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "AVGO",
+      "label": "博通 AVGO",
+      "price": 391.05,
+      "pct": 0.51,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "TSM",
+      "label": "台积电 TSM",
+      "price": 355.06,
+      "pct": -0.56,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "ASML",
+      "label": "阿斯麦 ASML",
+      "price": 1434.43,
+      "pct": 2.74,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "MSFT",
+      "label": "微软 MSFT",
+      "price": 452.15,
+      "pct": 2.95,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "GOOGL",
+      "label": "谷歌 GOOGL",
+      "price": 282.49,
+      "pct": 0.92,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "AMZN",
+      "label": "亚马逊 AMZN",
+      "price": 264.38,
+      "pct": 1.91,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "META",
+      "label": "Meta META",
+      "price": 712.46,
+      "pct": 1.23,
+      "time": "12-19 05:00",
+      "source": "Yahoo Finance"
+    },
+    {
+      "group": "us",
+      "symbol": "AAPL",
+      "label": "苹果 AAPL",
+      "price": 337.76,
+      "pct": 2.75,
+      "time": "12-19 05:00",
       "source": "Yahoo Finance"
     },
     {
@@ -136,15 +226,29 @@
   },
   "liquidity": {
     "stablecoin_total_b": 280.81,
-    "usdt_b": 170.01,
-    "usdc_b": 69.34,
-    "eth_tvl_b": 33.16,
-    "sol_tvl_b": 4.09,
+    "usdt_b": 170.02,
+    "usdc_b": 69.32,
+    "eth_tvl_b": 33.13,
+    "sol_tvl_b": 4.11,
+    "flows": [
+      {
+        "coin": "BTC",
+        "day": "2026-12-18",
+        "usd_m": 12.6,
+        "url": "https://farside.co.uk/bitcoin-etf-flow-all-data/"
+      },
+      {
+        "coin": "ETH",
+        "day": "2026-12-18",
+        "usd_m": 43.0,
+        "url": "https://farside.co.uk/ethereum-etf-flow-all-data/"
+      }
+    ],
     "okx_funding": [
       {
         "symbol": "BTC",
-        "funding_pct": 0.0087,
-        "oi_usd_b": 1.53
+        "funding_pct": 0.0055,
+        "oi_usd_b": 1.54
       },
       {
         "symbol": "ETH",
@@ -153,10 +257,10 @@
       },
       {
         "symbol": "SOL",
-        "funding_pct": 0.01,
+        "funding_pct": 0.0096,
         "oi_usd_b": 0.17
       }
     ]
   },
-  "note": "每小时自动更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。"
+  "note": "每小时自动更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 目标为纽约半导体指数单日表现的三倍。ETF 净流量按美国交易日统计。"
 }
