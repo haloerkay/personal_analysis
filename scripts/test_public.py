@@ -40,7 +40,10 @@ assert all(s["url"].startswith(("https://", "http://")) for s in feed["stories"]
 
 assert "ifanr" not in {s["id"] for s in feed["sources"]}, "ifanr should be removed"
 assert isinstance(feed.get("hot_ids"), list) and feed["hot_ids"], "hot_ids must be populated"
-assert all("hot" in s and "score" in s["hot"] for s in feed["stories"]), "every story must include hot metadata"
+assert all("hot" in s and "score" in s["hot"] and "score_24h" in s["hot"] and "score_7d" in s["hot"] and "has_signal" in s["hot"] for s in feed["stories"]), "every story must include upgraded hot metadata"
+assert isinstance(feed.get("hot_topics"), list), "hot_topics must be a list"
+assert isinstance(feed.get("external_hot"), list), "external_hot must be a list"
+assert isinstance(feed.get("coin_trending"), list), "coin_trending must be a list"
 assert isinstance(feed.get("archive_dates"), list) and feed["archive_dates"], "archive_dates must be populated"
 
 # Verify bilingual cross-source event clustering picks official source and records corroboration
@@ -67,9 +70,10 @@ clustered = cluster_duplicate_events(
 assert len(clustered) == 1 and clustered[0]["source"] == "openai_news"
 assert set(clustered[0]["also_reported_by"]) == {"Techmeme 科技聚合", "IT之家"}
 
-# Verify UI chrome is Chinese-first
+# Verify UI chrome is Chinese-first and static assets are cache-busted
 index_html = (directory / "index.html").read_text(encoding="utf-8")
 assert "脉动情报" in index_html and "DAILY BRIEF" not in index_html and "PULSE &nbsp;" not in index_html
+assert 'href="pulse.css?v=' in index_html and 'src="feed.js?v=' in index_html and 'src="pulse.js?v=' in index_html, "assets must be cache-busted"
 
 # Verify gemini-helium defaults and thinkingConfig payload + thought-part skipping
 assert DEFAULT_GEMINI_MODEL == "gemini-helium"

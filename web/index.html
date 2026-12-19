@@ -32,35 +32,60 @@
 <section id="marketPanel" class="market-panel" hidden>
 <div class="between market-head">
 <h3>市场温度计 <span class="mini">每小时自动更新 · 公开收盘/延迟快照</span></h3>
-<div class="market-controls"><button id="marketRefresh" class="mini-btn">刷新行情</button><div id="marketTabs"></div></div>
+<div class="market-controls"><button id="marketRefresh" class="mini-btn" type="button">刷新行情</button><div id="marketTabs"></div></div>
 </div>
 <div id="marketStrip" class="market-strip"></div>
 <p id="marketNote" class="market-note"></p>
 </section>
 <div class="body">
 <section>
-<div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析或信源" aria-label="搜索关键词" id="search"><button id="cancel">取消</button></div>
-<div class="sectionTitle"><h2 id="heading">焦点动态</h2><button class="small" id="share">分享本期</button></div>
+<div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析或信源" aria-label="搜索关键词" id="search"><button id="cancel" type="button">取消</button></div>
+<div class="sectionTitle"><h2 id="heading">焦点动态</h2><button class="small" id="share" type="button">分享本期</button></div>
+
 <div id="dateBar" class="date-bar">
-  <button id="btnToday" class="dpill on">今天</button>
-  <button id="btnWeek" class="dpill">近 7 日</button>
-  <span class="date-sep"></span>
-  <select id="selYear" aria-label="选择年份"></select>
-  <select id="selMonth" aria-label="选择月份"></select>
-  <select id="selDay" aria-label="选择日期"></select>
-  <input id="dateInput" type="date" aria-label="通过日历选择具体日期">
+  <div class="date-nav">
+    <button id="prevDay" class="icon-step" type="button" title="前一天" aria-label="前一天">‹</button>
+    <button id="dateTrigger" class="date-trigger" type="button" aria-expanded="false" aria-controls="calPopover">
+      <span id="calIcon" class="cal-ico"></span>
+      <span id="dateTriggerText">今天</span>
+      <span class="caret" aria-hidden="true">▾</span>
+    </button>
+    <button id="nextDay" class="icon-step" type="button" title="后一天" aria-label="后一天">›</button>
+  </div>
+  <div class="seg" role="group" aria-label="快捷时间范围">
+    <button id="btnToday" class="on" type="button">今天</button>
+    <button id="btnWeek" type="button">近 7 日</button>
+  </div>
   <span id="dateStatus" class="date-status"></span>
+  <div id="calPopover" class="cal-popover" role="dialog" aria-label="选择历史日期" hidden></div>
 </div>
+
+<div id="hotBar" class="hot-bar" hidden>
+  <div class="seg" role="group" aria-label="热度时间窗口">
+    <button id="hot24h" class="on" type="button">近 24 小时</button>
+    <button id="hot7d" type="button">近 7 天</button>
+  </div>
+  <div class="seg" role="group" aria-label="热度排序方式">
+    <button id="sortCombo" class="on" type="button">综合热度</button>
+    <button id="sortDiscuss" type="button">社区讨论</button>
+    <button id="sortMulti" type="button">多源印证</button>
+  </div>
+  <span id="hotHint" class="hot-hint"></span>
+</div>
+
+<div id="hotTopicsBar" class="topic-bar" hidden></div>
 <div id="filters"></div>
 <div id="list" aria-live="polite"></div>
-<button id="more" hidden>加载更多</button>
+<button id="more" hidden type="button">加载更多</button>
+<section id="externalHotPanel" class="ext-panel" hidden></section>
 </section>
 <aside>
 <section class="panel"><div class="between"><h3>当前视图分布</h3><span id="distLabel" class="mini">今天</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
-<section class="panel"><div class="between"><h3>信源状态</h3><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll"></button></section>
-<div class="hint">新闻简报每天北京时间 07:30 / 20:00 自动更新并按日归档；行情温度计独立每小时更新一次（GitHub 调度可能略有延迟）。「热度最高」基于多源同步印证、Hacker News 真实赞评、官方/监管权重与时效综合计算，不虚构点击量。内容仅供公开研究参考，不构成投资建议。</div>
+<section class="panel" id="sideTopicsPanel" hidden><div class="between"><h3>焦点话题</h3><span class="mini">点击筛选</span></div><div id="sideTopics" class="topic-chips"></div></section>
+<section class="panel"><div class="between"><h3>信源状态</h3><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll" type="button"></button></section>
+<div class="hint">新闻简报每天北京时间 07:30 / 20:00 自动更新并按日归档；行情温度计独立每小时更新一次（GitHub 调度可能略有延迟）。「热度最高」整合 Hacker News、Lobsters 真实赞评、多源同步印证、官方/监管权重与 CoinGecko 热搜趋势，不虚构任何点击量。仅供公开研究参考，不构成投资建议。</div>
 </aside></div>
 <footer>脉动情报 &nbsp;/&nbsp; 公开科技与市场资讯（全中文展示） <span>收藏仅保存在当前浏览器</span></footer>
 </main>
-<dialog id="detail"><button aria-label="关闭弹窗" class="x" id="close">×</button><div id="inside"></div></dialog>
+<dialog id="detail"><button aria-label="关闭弹窗" class="x" id="close" type="button">×</button><div id="inside"></div></dialog>
 <div id="toast" role="status" hidden></div></body></html>

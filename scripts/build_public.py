@@ -6,12 +6,14 @@ No local account data, private positions, or secrets are ever included.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
+import math
 import os
 import re
 import shutil
-import xml.etree.ElementTree as ET
+import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -320,90 +322,217 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
     return kept
 
 
-def fetch_hn_hot_signals() -> list[dict]:
-    """Best-effort fetch of real Hacker News points/comments for objective heat scoring."""
-    url = "https://hnrss.org/frontpage?points=80"
+EXTERNAL_RELEVANT = re.compile(
+    r"AI\b|LLM|GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|DeepSeek|MiniMax|Qwen|Llama|Mistral|Agent|"
+    r"NVIDIA|NVDA|Micron|\bMU\b|AMD\b|TSMC|ASML|GPU|HBM|DRAM|semiconductor|chip|cuda|TPU|Etched|inference|model|"
+    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC)\b|crypto|blockchain|stablecoin|defi|quantum|"
+    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|SOXL",
+    re.I,
+)
+
+TOPIC_ENTITIES = [
+    ("Anthropic / ANT", "Anthropic", re.compile(r"anthropic|\bANT\b", re.I)),
+    ("OpenAI", "OpenAI", re.compile(r"openai|gpt-live|codex", re.I)),
+    ("Gemini / Google", "Gemini", re.compile(r"gemini|deepmind|helium", re.I)),
+    ("Bitcoin / BTC", "BTC", re.compile(r"bitcoin|\bBTC\b|比特币", re.I)),
+    ("Nvidia / NVDA", "Nvidia", re.compile(r"nvidia|\bNVDA\b|英伟达", re.I)),
+    ("Micron / MU", "Micron", re.compile(r"micron|\bMU\b|美光", re.I)),
+    ("DeepSeek", "DeepSeek", re.compile(r"deepseek", re.I)),
+    ("Ethereum / ETH", "ETH", re.compile(r"ethereum|\bETH\b|以太坊", re.I)),
+    ("Solana / SOL", "SOL", re.compile(r"solana|\bSOL\b", re.I)),
+    ("Meta / Muse", "Meta", re.compile(r"\bmeta\b|muse|glimmer", re.I)),
+    ("美联储 / 宏观", "美联储", re.compile(r"federal reserve|fomc|powell|美联储|加息|降息|通胀|boj|japan", re.I)),
+    ("纳指 / 半导体", "纳斯达克", re.compile(r"nasdaq|s&p|soxl|semiconductor|纳斯达克|标普|半导体|科创50|恒生科技", re.I)),
+]
+
+
+def _parse_iso_to_cst(ts_str: str, fallback: datetime) -> datetime:
+    if not ts_str:
+        return fallback
     try:
-        raw = fetch_raw_bytes(url, CONFIG["user_agent"], 12)
-        root = ET.fromstring(raw)
+        dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=CST)
+        return dt.astimezone(CST)
+    except ValueError:
+        return fallback
+
+
+def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict], list[dict]]:
+    """Best-effort fetch of real HN Algolia, Lobsters, and CoinGecko trending signals (0 AI tokens)."""
+    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+    cutoff = int(time.time()) - 7 * 86400
+
+    hn_by_id: dict[str, dict] = {}
+    for hn_url in (
+        "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30",
+        f"https://hn.algolia.com/api/v1/search?tags=story&numericFilters=created_at_i>{cutoff},points>60&hitsPerPage=80",
+    ):
+        try:
+            data = json.loads(fetch_raw_bytes(hn_url, ua, 12).decode("utf-8"))
+        except Exception:
+            continue
+        for hit in data.get("hits", []):
+            oid = str(hit.get("objectID") or "").strip()
+            title = str(hit.get("title") or "").strip()
+            if not oid or not title or oid in hn_by_id:
+                continue
+            points = int(hit.get("points") or 0)
+            comments = int(hit.get("num_comments") or 0)
+            if points <= 0 and comments <= 0:
+                continue
+            art = str(hit.get("url") or "").strip()
+            created = _parse_iso_to_cst(str(hit.get("created_at") or ""), now)
+            hn_by_id[oid] = {
+                "platform": "HN",
+                "title": title,
+                "url": art or f"https://news.ycombinator.com/item?id={oid}",
+                "article_url": normalize_url(art) if art else "",
+                "comments_url": f"https://news.ycombinator.com/item?id={oid}",
+                "points": points,
+                "comments": comments,
+                "time": created.isoformat(timespec="minutes"),
+                "age_hours": max(0.0, (now - created).total_seconds() / 3600),
+                "tokens": _title_tokens(title),
+                "sig": _event_cluster_key(title),
+                "matched": False,
+            }
+
+    lobsters: list[dict] = []
+    try:
+        lb_data = json.loads(fetch_raw_bytes("https://lobste.rs/hottest.json", ua, 12).decode("utf-8"))
+        if isinstance(lb_data, list):
+            for it in lb_data[:30]:
+                title = str(it.get("title") or "").strip()
+                if not title:
+                    continue
+                score = int(it.get("score") or 0)
+                comments = int(it.get("comment_count") or 0)
+                art = str(it.get("url") or "").strip()
+                discuss = str(it.get("short_id_url") or "").strip()
+                created = _parse_iso_to_cst(str(it.get("created_at") or ""), now)
+                lobsters.append(
+                    {
+                        "platform": "Lobsters",
+                        "title": title,
+                        "url": art or discuss,
+                        "article_url": normalize_url(art) if art else "",
+                        "comments_url": discuss,
+                        "points": score,
+                        "comments": comments,
+                        "time": created.isoformat(timespec="minutes"),
+                        "age_hours": max(0.0, (now - created).total_seconds() / 3600),
+                        "tokens": _title_tokens(title),
+                        "sig": _event_cluster_key(title),
+                        "tags": [str(t) for t in (it.get("tags") or [])[:4]],
+                        "matched": False,
+                    }
+                )
     except Exception:
-        return []
-    signals: list[dict] = []
-    for item in root.findall(".//item")[:40]:
-        title = (item.findtext("title") or "").strip()
-        desc = html.unescape(item.findtext("description") or "")
-        art_m = re.search(r"Article URL:\s*<a[^>]+href=\"([^\"]+)\"", desc)
-        cmt_m = re.search(r"Comments URL:\s*<a[^>]+href=\"([^\"]+)\"", desc)
-        pts_m = re.search(r"Points:\s*(\d+)", desc)
-        num_m = re.search(r"#\s*Comments:\s*(\d+)", desc)
-        points = int(pts_m.group(1)) if pts_m else 0
-        comments = int(num_m.group(1)) if num_m else 0
-        article_url = normalize_url(art_m.group(1)) if art_m else ""
-        comments_url = cmt_m.group(1).strip() if cmt_m else (item.findtext("link") or "").strip()
-        if title and (points or comments):
-            signals.append(
+        pass
+
+    coin_trending: list[dict] = []
+    try:
+        cg = json.loads(fetch_raw_bytes("https://api.coingecko.com/api/v3/search/trending", ua, 12).decode("utf-8"))
+        for entry in (cg.get("coins") or [])[:6]:
+            item = entry.get("item") or {}
+            sym = str(item.get("symbol") or "").strip()
+            name = str(item.get("name") or "").strip()
+            slug = str(item.get("slug") or item.get("id") or "").strip()
+            if not sym or not slug:
+                continue
+            chg = (item.get("data") or {}).get("price_change_percentage_24h", {}).get("usd")
+            coin_trending.append(
                 {
-                    "title": title,
-                    "article_url": article_url,
-                    "comments_url": comments_url,
-                    "points": points,
-                    "comments": comments,
-                    "tokens": _title_tokens(title),
-                    "sig": _event_cluster_key(title),
+                    "symbol": sym,
+                    "name": name,
+                    "rank": item.get("market_cap_rank"),
+                    "chg24h": round(float(chg), 2) if chg is not None else None,
+                    "url": f"https://www.coingecko.com/en/coins/{slug}",
                 }
             )
-    return signals
+    except Exception:
+        pass
+
+    return list(hn_by_id.values()), lobsters, coin_trending
 
 
-def attach_hot_scores(rows: list[dict], now: datetime, hn_signals: list[dict]) -> list[str]:
-    """Attach verifiable heat metrics to each story and return top hot story IDs."""
+def _match_signal(row: dict, signals: list[dict]) -> dict | None:
+    norm_url = normalize_url(row["url"])
+    orig_title = row.get("orig_title") or row["title"]
+    r_sig = _event_cluster_key(f"{row.get('source_name', '')} {orig_title}")
+    r_tokens = _title_tokens(orig_title)
+    for sig in signals:
+        if sig["article_url"] and sig["article_url"] == norm_url:
+            return sig
+        if r_sig and sig["sig"] == r_sig:
+            return sig
+        if len(r_tokens) >= 3 and len(sig["tokens"]) >= 3:
+            inter = len(r_tokens & sig["tokens"])
+            union = len(r_tokens | sig["tokens"])
+            if union > 0 and inter / union >= 0.48:
+                return sig
+    return None
+
+
+def attach_hot_scores(
+    rows: list[dict],
+    now: datetime,
+    hn_signals: list[dict],
+    lobsters_signals: list[dict],
+) -> tuple[list[str], list[dict]]:
+    """Attach logarithmic multi-platform heat scores and return (hot_ids, external_hot)."""
     for r in rows:
-        norm_url = normalize_url(r["url"])
         orig_title = r.get("orig_title") or r["title"]
-        r_sig = _event_cluster_key(f"{r.get('source_name', '')} {orig_title}")
-        r_tokens = _title_tokens(orig_title)
         sources_count = 1 + len(r.get("also_reported_by") or [])
-
-        matched_hn: dict | None = None
-        for sig in hn_signals:
-            if sig["article_url"] and sig["article_url"] == norm_url:
-                matched_hn = sig
-                break
-            if r_sig and sig["sig"] == r_sig:
-                matched_hn = sig
-                break
-            if len(r_tokens) >= 3 and len(sig["tokens"]) >= 3:
-                inter = len(r_tokens & sig["tokens"])
-                union = len(r_tokens | sig["tokens"])
-                if union > 0 and inter / union >= 0.50:
-                    matched_hn = sig
-                    break
+        matched_hn = _match_signal(r, hn_signals)
+        matched_lb = _match_signal(r, lobsters_signals)
+        if matched_hn:
+            matched_hn["matched"] = True
+        if matched_lb:
+            matched_lb["matched"] = True
 
         age_hours = max(0.0, (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600)
-        recency = max(0.0, 28.0 - age_hours * 0.45)
-        corrob = (sources_count - 1) * 20.0
-        hn_boost = 0.0
         reasons: list[str] = []
 
-        if sources_count > 1:
-            reasons.append(f"{sources_count} 家信源同步报道")
+        # Logarithmic community engagement score (prevents one giant thread from dominating linearly)
+        comm_eng = 0.0
         if matched_hn:
-            pts = matched_hn["points"]
-            cmts = matched_hn["comments"]
-            hn_boost = min(45.0, pts / 12.0 + cmts / 10.0)
-            reasons.append(f"HN {pts} 赞 · {cmts} 评论")
+            pts, cmts = matched_hn["points"], matched_hn["comments"]
+            comm_eng += math.log10(max(1.0, pts + 2.0 * cmts)) * 16.0
+            reasons.append(f"HN {pts} 赞 · {cmts} 评")
+        if matched_lb:
+            pts, cmts = matched_lb["points"], matched_lb["comments"]
+            comm_eng += math.log10(max(1.0, pts * 2.5 + cmts * 3.0)) * 10.0
+            reasons.append(f"Lobsters {pts} 赞 · {cmts} 评")
+
+        corrob = (sources_count - 1) * 19.0
+        if sources_count > 1:
+            reasons.append(f"{sources_count} 家信源同步")
+
+        authority = 0.0
         if r["kind"] in ("官方", "监管"):
-            corrob += 8.0
+            authority += 7.0
             reasons.append("官方/监管一手")
         if re.search(r"NVIDIA|NVDA|Micron|\bMU\b|Anthropic|\bANT\b|Bitcoin|BTC|ETH|SOL|SOXL", orig_title, re.I):
-            corrob += 6.0
-        if age_hours <= 24:
-            reasons.append("近 24 小时新发")
+            authority += 5.0
 
-        score = round(min(100.0, recency + corrob + hn_boost), 1)
+        # Two honest windows: 24h emphasizes velocity/freshness; 7d emphasizes sustained discussion mass.
+        recency_24h = max(0.0, 26.0 - age_hours * 0.72) if age_hours <= 48 else 0.0
+        recency_7d = max(0.0, 12.0 - age_hours * 0.06)
+        raw_24h = (comm_eng + corrob) * (1.0 if age_hours <= 30 else 0.55) + authority + recency_24h
+        raw_7d = comm_eng * 1.15 + corrob * 1.05 + authority + recency_7d
+
+        has_signal = bool(matched_hn or matched_lb or sources_count >= 2)
+        if age_hours <= 24:
+            reasons.append("近 24 小时")
+
         hot_obj: dict = {
-            "score": score,
+            "score": round(min(100.0, raw_24h), 1),
+            "score_24h": round(min(100.0, raw_24h), 1),
+            "score_7d": round(min(100.0, raw_7d), 1),
             "sources_count": sources_count,
+            "has_signal": has_signal,
             "reasons": reasons or ["时效排序"],
         }
         if matched_hn:
@@ -411,10 +540,75 @@ def attach_hot_scores(rows: list[dict], now: datetime, hn_signals: list[dict]) -
             hot_obj["hn_comments"] = matched_hn["comments"]
             if matched_hn["comments_url"]:
                 hot_obj["hn_url"] = matched_hn["comments_url"]
+        if matched_lb:
+            hot_obj["lb_points"] = matched_lb["points"]
+            hot_obj["lb_comments"] = matched_lb["comments"]
+            if matched_lb["comments_url"]:
+                hot_obj["lb_url"] = matched_lb["comments_url"]
         r["hot"] = hot_obj
 
-    by_hot = sorted(rows, key=lambda x: (x["hot"]["score"], x["time"]), reverse=True)
-    return [x["id"] for x in by_hot[:20]]
+    by_hot = sorted(
+        rows,
+        key=lambda x: (int(x["hot"]["has_signal"]), x["hot"]["score_24h"], x["time"]),
+        reverse=True,
+    )
+    hot_ids = [x["id"] for x in by_hot[:20]]
+
+    # Build real global community trending feed (domain-relevant HN + Lobsters threads)
+    ext_candidates = []
+    for sig in hn_signals + lobsters_signals:
+        tag_text = " ".join(sig.get("tags") or [])
+        if not EXTERNAL_RELEVANT.search(f"{sig['title']} {tag_text}"):
+            continue
+        engagement = sig["points"] + 2 * sig["comments"]
+        if sig["platform"] == "Lobsters":
+            engagement *= 3
+        ext_candidates.append((engagement, sig))
+
+    ext_candidates.sort(key=lambda pair: (pair[0], pair[1]["time"]), reverse=True)
+    external_hot: list[dict] = []
+    seen_ext: set[str] = set()
+    for _, sig in ext_candidates:
+        key = sig["article_url"] or sig["title"].lower()
+        if key in seen_ext:
+            continue
+        seen_ext.add(key)
+        external_hot.append(
+            {
+                "platform": sig["platform"],
+                "title": sig["title"],
+                "url": sig["url"],
+                "discuss_url": sig["comments_url"],
+                "points": sig["points"],
+                "comments": sig["comments"],
+                "time": sig["time"],
+                "matched": bool(sig["matched"]),
+            }
+        )
+        if len(external_hot) >= 10:
+            break
+
+    return hot_ids, external_hot
+
+
+def build_hot_topics(rows: list[dict]) -> list[dict]:
+    """Compute top recurring entities/topics from real collected stories."""
+    results: list[dict] = []
+    for label, query, pat in TOPIC_ENTITIES:
+        matched = [r for r in rows if pat.search(f"{r.get('title', '')} {r.get('orig_title', '')}")]
+        if len(matched) < 2:
+            continue
+        unique_sources = len({r["source"] for r in matched})
+        results.append(
+            {
+                "label": label,
+                "query": query,
+                "count": len(matched),
+                "sources": unique_sources,
+            }
+        )
+    results.sort(key=lambda x: (x["count"], x["sources"]), reverse=True)
+    return results[:10]
 
 
 def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dict]:
@@ -500,8 +694,9 @@ def main() -> None:
     for s in states:
         s["count"] = counts[s["id"]]
 
-    hn_signals = fetch_hn_hot_signals()
-    hot_ids = attach_hot_scores(rows, now, hn_signals)
+    hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
+    hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
+    hot_topics = build_hot_topics(rows)
 
     def score(r: dict) -> float:
         age = (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600
@@ -580,20 +775,37 @@ def main() -> None:
         "stories": public_rows,
         "picks": pick_ids,
         "hot_ids": hot_ids,
+        "hot_topics": hot_topics,
+        "external_hot": external_hot,
+        "coin_trending": coin_trending,
         "archive_dates": archive_dates,
     }
     OUT.mkdir(parents=True, exist_ok=True)
-    for filename in ("index.html", "pulse.css", "pulse.js"):
+    for filename in ("pulse.css", "pulse.js"):
         shutil.copyfile(ROOT / "web" / filename, OUT / filename)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     (OUT / "feed.json").write_text(payload, encoding="utf-8")
-    (OUT / "feed.js").write_text("window.PULSE=" + payload + ";\n", encoding="utf-8")
+    feed_js = "window.PULSE=" + payload + ";\n"
+    (OUT / "feed.js").write_text(feed_js, encoding="utf-8")
+
+    # Cache-bust static assets so returning visitors never load new HTML with stale CSS/JS.
+    css_ver = hashlib.sha256((OUT / "pulse.css").read_bytes()).hexdigest()[:8]
+    js_ver = hashlib.sha256((OUT / "pulse.js").read_bytes()).hexdigest()[:8]
+    feed_ver = hashlib.sha256(feed_js.encode("utf-8")).hexdigest()[:8]
+    index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    index_html = (
+        index_html.replace('href="pulse.css"', f'href="pulse.css?v={css_ver}"')
+        .replace('src="feed.js"', f'src="feed.js?v={feed_ver}"')
+        .replace('src="pulse.js"', f'src="pulse.js?v={js_ver}"')
+    )
+    (OUT / "index.html").write_text(index_html, encoding="utf-8")
 
     analyzed_count = sum(1 for r in public_rows if r.get("analysis"))
     print(
         f"{len(public_rows)} clustered items (from {len(candidates)} candidates), {analyzed_count} with AI analysis "
-        f"({ai_stats['live_done']} live), hn_signals={len(hn_signals)}, archive_days={len(archive_dates)}, "
-        f"market={len(market['items'])}, failed {[s['id'] for s in states if s['status'] == 'failed']}"
+        f"({ai_stats['live_done']} live), hn={len(hn_signals)}, lobsters={len(lobsters_signals)}, "
+        f"ext_hot={len(external_hot)}, topics={len(hot_topics)}, coins={len(coin_trending)}, "
+        f"archive_days={len(archive_dates)}, market={len(market['items'])}, failed {[s['id'] for s in states if s['status'] == 'failed']}"
     )
 
 
