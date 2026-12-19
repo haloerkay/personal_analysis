@@ -37,8 +37,8 @@ function weekdayLabel(dayStr){
 }
 
 const todayCST=getTodayCST();
-// 3 mutually exclusive main views: brief | hot | feed (+ right-bar saved library)
-let view=location.hash==='#future'?'future':'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
+// 5 mutually exclusive main views: brief | hot | feed | future | market (+ right-bar saved library)
+let view=location.hash==='#future'?'future':location.hash==='#market'?'market':'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
 let dateMode='day',selectedDate=todayCST,feedSort='time',onlyUnread=false;
 let loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
 let calOpen=false,calYear=Number(todayCST.slice(0,4)),calMonth=Number(todayCST.slice(5,7));
@@ -112,12 +112,21 @@ function updateMarketNote(){
  }
 }
 function renderMarket(){
- const m=liveMarket;if(!m||!((m.items&&m.items.length)||m.fear_greed||m.liquidity))return;
- $('marketPanel').hidden=false;
+ const panel=$('marketPanel'),m=liveMarket;
+ const hasData=Boolean(m&&((m.items&&m.items.length)||m.fear_greed||m.liquidity));
+ panel.hidden=(view!=='market');
+ if(view!=='market')return;
  const tabs=[['all','全部'],['us','美股与芯片'],['crypto','加密'],['cn_hk','A/港股']];
  $('marketTabs').replaceChildren();
  tabs.forEach(([k,label])=>{const b=el('button',mGroup===k?'on':'',label);b.type='button';b.onclick=()=>{mGroup=k;renderMarket()};$('marketTabs').append(b)});
  $('marketStrip').replaceChildren();
+ const ls=$('liqStrip');ls.replaceChildren();
+ if(!hasData){
+  ls.hidden=true;
+  $('marketStrip').append(el('div','market-empty','暂未获取到行情快照，可稍后点击右上「刷新行情」。'));
+  $('marketNote').textContent='行情与链上资金每小时更新；页面可见时每 10 分钟自动检测。';
+  return;
+ }
  (m.items||[]).filter(it=>mGroup==='all'||it.group===mGroup).forEach(it=>{
   const card=el('div','tick');
   const priceStr=Number(it.price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -135,7 +144,6 @@ function renderMarket(){
   $('marketStrip').append(card);
  }
  const liq=m.liquidity;
- const ls=$('liqStrip');ls.replaceChildren();
  if(liq&&(mGroup==='all'||mGroup==='crypto')){
   const pills=[];
   for(const f of liq.flows||[]){
@@ -364,6 +372,8 @@ function renderOverview(){
  }
  agenda.hidden=view!=='future';
  document.body.classList.toggle('future-view',!agenda.hidden);
+ document.body.classList.toggle('market-view',view==='market');
+ $('marketPanel').hidden=view!=='market';
  if(!agenda.hidden)renderAgenda();
 }
 
@@ -573,8 +583,9 @@ function render(){
   b.classList.toggle('active',b.dataset.view===view);
   b.setAttribute('aria-selected',String(b.dataset.view===view));
  });
- if(isRemote&&(location.hash==='#future')!==(view==='future')){
-  history.replaceState(null,'',location.pathname+location.search+(view==='future'?'#future':''));
+ const targetHash=view==='future'?'#future':view==='market'?'#market':'';
+ if(isRemote&&location.hash!==targetHash){
+  history.replaceState(null,'',location.pathname+location.search+targetHash);
  }
  updateSavedBadge();
  $('dateBar').hidden=(view!=='feed');
@@ -583,6 +594,7 @@ function render(){
  syncDateBar();
  renderOverview();
  if(view==='future')return;
+ if(view==='market'){renderMarket();return;}
 
  $('hot24h').classList.toggle('on',hotWindow==='24h');
  $('hot7d').classList.toggle('on',hotWindow==='7d');
@@ -673,7 +685,7 @@ function render(){
 $('more').onclick=()=>{limit+=12;render()};
 $('nav').onclick=e=>{if(e.target.dataset.view){window.scrollTo(0,0);view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;showUnheated=false;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
 $('savedBtn').onclick=()=>{view=(view==='saved'?'brief':'saved');cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()};
-$('searchOpen').onclick=()=>{if(view==='future'){view='feed';dateMode='week';render()}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
+$('searchOpen').onclick=()=>{if(view==='future'||view==='market'){view='feed';dateMode='week';render()}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
 $('search').oninput=()=>{topicQuery='';if(view==='brief'&&$('search').value.trim()){view='feed';dateMode='week'}limit=12;render()};
 $('cancel').onclick=()=>{$('searchBox').hidden=true;$('search').value='';topicQuery='';render()};
 document.addEventListener('keydown',e=>{
@@ -687,7 +699,8 @@ $('share').onclick=()=>share(location.protocol==='file:'?'https://haloerkay.gith
 
 window.addEventListener('hashchange',()=>{
  if(location.hash==='#future')$('nav').querySelector('[data-view="future"]').click();
- else if(view==='future')$('nav').querySelector('[data-view="brief"]').click();
+ else if(location.hash==='#market')$('nav').querySelector('[data-view="market"]').click();
+ else if(view==='future'||view==='market')$('nav').querySelector('[data-view="brief"]').click();
 });
 syncDateBar();
 render();

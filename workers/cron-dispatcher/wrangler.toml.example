@@ -1,5 +1,6 @@
-# Copy to wrangler.toml (keep wrangler.toml local if customizing) and set secret via:
+# Copy to wrangler.toml (keep wrangler.toml local if customizing) and set secrets via:
 #   npx wrangler secret put GH_DISPATCH_TOKEN
+#   (optional) npx wrangler secret put FEISHU_WEBHOOK
 name = "pulse-cron-dispatcher"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
@@ -9,7 +10,7 @@ GITHUB_REPO = "haloerkay/personal_analysis"
 GITHUB_REF = "main"
 
 [triggers]
-# 0 * * * *     -> Hourly market snapshot (0 AI tokens)
-# 20 23 * * *   -> Daily morning brief + Feishu push (07:20 CST, finishes ~07:30 CST)
-# 50 11 * * *   -> Daily evening brief + Feishu push (19:50 CST, finishes ~20:00 CST)
-crons = ["0 * * * *", "20 23 * * *", "50 11 * * *"]
+# Single Cron Trigger (well within Cloudflare Free plan limits):
+# Hits :05 for hourly market snapshot, :20 for 07:20 CST morning brief,
+# :50 for 19:50 CST evening brief, and auto-catches up any missed/failed run every 15m.
+crons = ["5,20,35,50 * * * *"]

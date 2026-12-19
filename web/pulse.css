@@ -307,7 +307,15 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
   .rowfoot{font-size:12px}
 }
 
-.future-view main>.hero,.future-view main>.body,.future-view #marketPanel{display:none!important}
+.future-view main>.hero,.future-view main>.body,.future-view #marketPanel,
+.market-view main>.hero,.market-view main>.body,.market-view #agenda{display:none!important}
+.market-view .market-panel{margin:24px auto;padding:24px 28px;max-width:1080px}
+.market-view .market-head{margin-bottom:16px}
+.market-view .market-head h3{font-size:19px}
+.market-view .market-strip{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.market-view .tick{padding:11px 13px;gap:4px}
+.market-view .tick .tp{font-size:16px}
+.market-empty{grid-column:1/-1;padding:28px 16px;text-align:center;color:var(--soft)}
 .agenda{margin:24px auto;padding:24px 30px;max-width:960px}
 .agenda-head,.agenda-head h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .agenda-head{justify-content:space-between;padding-bottom:8px}
@@ -330,6 +338,9 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
 #inside>.analysis-item h5{color:var(--green);margin:0}
 @media(max-width:620px){
  .agenda{padding:14px}
+ .market-view .market-panel{margin:16px auto;padding:16px 14px}
+ .market-view .market-head h3{font-size:17px}
+ .market-view .market-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  .event-row{grid-template-columns:82px 1fr;gap:3px 8px;font-size:13px}
  .event-row small{grid-column:2;font-size:11px}
  .event-row time,.agenda summary .mini{font-size:11px}
@@ -339,11 +350,11 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
 
 @media(max-width:540px){
  header nav.wrap{display:grid;grid-template-columns:1fr auto;grid-template-rows:48px 36px;height:auto;gap:0}
- header #nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
- header #nav button{padding:0 3px;font-size:14px}
+ header #nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+ header #nav button{padding:0 2px;font-size:13.5px}
  header .actions{gap:6px}
  header .actions button{width:34px;height:34px}
- .agenda{scroll-margin-top:96px}
+ .agenda,.market-panel{scroll-margin-top:96px}
 }
 
 .overview-panel .ov-kicker{font-size:13px}

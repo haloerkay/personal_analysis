@@ -37,8 +37,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Clone existing pulse-data archive branch
+        id: pulse_data
         env:
           GH_TOKEN: ${{ github.token }}
+          DEDUP_PUSH: ${{ github.event_name == 'schedule' || inputs.skip_if_pushed_recently }}
         run: |
           set -euo pipefail
           REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
@@ -50,7 +52,21 @@ jobs:
             git -C /tmp/pulse-data init -b pulse-data
             git -C /tmp/pulse-data remote add origin "$REMOTE"
           fi
+          CST_DATE="$(TZ=Asia/Shanghai date +%Y-%m-%d)"
+          CST_HOUR="$(TZ=Asia/Shanghai date +%H)"
+          if [ "$((10#${CST_HOUR}))" -lt 12 ]; then SLOT="${CST_DATE}-am"; else SLOT="${CST_DATE}-pm"; fi
+          echo "slot=${SLOT}" >> "$GITHUB_OUTPUT"
+          SKIP_RUN="false"
+          if [ "${DEDUP_PUSH}" = "true" ] && [ -f /tmp/pulse-data/last-feishu-slot.txt ]; then
+            LAST_SLOT="$(tr -d '[:space:]' < /tmp/pulse-data/last-feishu-slot.txt || true)"
+            if [ "${LAST_SLOT}" = "${SLOT}" ]; then
+              SKIP_RUN="true"
+              echo "Slot ${SLOT} already built and pushed; skipping redundant backup/catch-up run."
+            fi
+          fi
+          echo "skip_run=${SKIP_RUN}" >> "$GITHUB_OUTPUT"
       - name: Restore persistent AI analysis cache
+        if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/cache/restore@v4
         with:
           path: .cache/ai-analysis-cache.json
@@ -58,6 +74,7 @@ jobs:
           restore-keys: |
             ai-analysis-cache-
       - name: Build Chinese brief, hotness index, archive & optional AI analysis
+        if: steps.pulse_data.outputs.skip_run != 'true'
         env:
           AI_CACHE_PATH: .cache/ai-analysis-cache.json
           ARCHIVE_OUT: /tmp/pulse-data/archive
@@ -70,13 +87,15 @@ jobs:
           GEMINI_MAX_LIVE_CALLS: ${{ vars.GEMINI_MAX_LIVE_CALLS || '0' }}
         run: python3 scripts/build_public.py
       - name: Save persistent AI analysis cache (survives 429 or downstream errors)
-        if: always() && hashFiles('.cache/ai-analysis-cache.json') != ''
+        if: always() && steps.pulse_data.outputs.skip_run != 'true' && hashFiles('.cache/ai-analysis-cache.json') != ''
         uses: actions/cache/save@v4
         with:
           path: .cache/ai-analysis-cache.json
           key: ai-analysis-cache-${{ github.run_id }}-${{ github.run_attempt }}
-      - run: node --check web/pulse.js && python3 scripts/test_public.py
+      - if: steps.pulse_data.outputs.skip_run != 'true'
+        run: node --check web/pulse.js && python3 scripts/test_public.py
       - name: Push updated archive & market snapshot to pulse-data branch
+        if: steps.pulse_data.outputs.skip_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -98,27 +117,31 @@ jobs:
             sleep 3
           done
           echo "WARNING: Could not push pulse-data archive after 3 attempts." >&2
-      - uses: actions/upload-pages-artifact@v4
+      - if: steps.pulse_data.outputs.skip_run != 'true'
+        uses: actions/upload-pages-artifact@v4
         with:
           path: reports/live/pages
       - name: Publish website
         id: pages
+        if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/deploy-pages@v4
-      - name: Feishu (only with configured secret, deduped across backup/external crons)
-        if: github.event_name == 'schedule' || inputs.send_feishu
+      - name: Feishu (slot-deduped for scheduled/watchdog runs; manual tests never block slots)
+        if: steps.pulse_data.outputs.skip_run != 'true' && (github.event_name == 'schedule' || inputs.send_feishu)
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
           FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
           DEDUP_PUSH: ${{ github.event_name == 'schedule' || inputs.skip_if_pushed_recently }}
+          SLOT: ${{ steps.pulse_data.outputs.slot }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          SLOT_FILE="/tmp/pulse-data/last-feishu-slot.txt"
           STAMP_FILE="/tmp/pulse-data/last-feishu-push.txt"
           NOW_TS="$(date +%s)"
-          if [ "${DEDUP_PUSH}" = "true" ] && [ -f "${STAMP_FILE}" ]; then
-            LAST_TS="$(tr -dc '0-9' < "${STAMP_FILE}" || true)"
-            if [ -n "${LAST_TS}" ] && [ $((NOW_TS - LAST_TS)) -lt 10800 ]; then
-              echo "Skipping duplicate Feishu push (last sent $((NOW_TS - LAST_TS))s ago)."
+          if [ "${DEDUP_PUSH}" = "true" ] && [ -f "${SLOT_FILE}" ]; then
+            LAST_SLOT="$(tr -d '[:space:]' < "${SLOT_FILE}" || true)"
+            if [ "${LAST_SLOT}" = "${SLOT}" ]; then
+              echo "Skipping duplicate Feishu push for slot ${SLOT}."
               exit 0
             fi
           fi
@@ -128,8 +151,12 @@ jobs:
             git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
             printf '%s\n' "${NOW_TS}" > "${STAMP_FILE}"
             git -C /tmp/pulse-data add last-feishu-push.txt
+            if [ "${DEDUP_PUSH}" = "true" ]; then
+              printf '%s\n' "${SLOT}" > "${SLOT_FILE}"
+              git -C /tmp/pulse-data add last-feishu-slot.txt
+            fi
             if ! git -C /tmp/pulse-data diff --cached --quiet; then
-              git -C /tmp/pulse-data commit -m "chore(feishu): record last push timestamp"
+              git -C /tmp/pulse-data commit -m "chore(feishu): record push (${SLOT}, dedup=${DEDUP_PUSH})"
               for attempt in 1 2 3; do
                 if git -C /tmp/pulse-data push -u origin pulse-data; then
                   exit 0
@@ -137,6 +164,16 @@ jobs:
                 git -C /tmp/pulse-data pull --rebase -X ours origin pulse-data || { git -C /tmp/pulse-data rebase --abort || true; }
                 sleep 3
               done
-              echo "WARNING: Could not push last-feishu-push.txt after 3 attempts." >&2
+              echo "WARNING: Could not push Feishu push markers after 3 attempts." >&2
             fi
+          fi
+      - name: Notify Feishu on scheduled/watchdog failure
+        if: failure() && (github.event_name == 'schedule' || inputs.skip_if_pushed_recently)
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "${FEISHU_WEBHOOK:-}" ]; then
+            python3 scripts/feishu_digest.py --send --alert "简报构建或推送失败（外部定时器将自动重试）" --run-url "${RUN_URL}" || true
           fi

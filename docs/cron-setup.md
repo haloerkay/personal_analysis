@@ -1,90 +1,80 @@
-# 彻底根治定时更新与推送漏跑指南
+# 彻底根治定时更新与定时推送漏跑指南
 
-## 为什么原生 GitHub Actions `schedule` 会漏跑
+## 实测根因（已确认）
 
-GitHub 官方明确规定 `on.schedule` 属于 **best-effort（尽力执行）**：
-- 新建 workflow 在默认分支注册后常有数小时“冷启动”延迟；
-- `:00`、`:15`、`:30`、`:45` 是全球最拥堵分钟，可能大幅延迟甚至**静默丢单**（无 failure 记录）。
+2026-12-19 实测 GitHub API `actions/runs?event=schedule` 返回 **`total_count: 0`**：
+- `market-hourly.yml`（冷门分钟 `7 * * * *`）与 `public-brief.yml`（`23 23 * * *` / `53 11 * * *`）**从未被 GitHub Actions 原生 `on.schedule` 自动触发**，历史上全部运行均为手动 `workflow_dispatch`。
+- 原生 `on.schedule` 在免费公共仓库上属于 **best-effort（尽力调度）**，新工作流与整点高峰可能延迟数小时甚至静默丢单（无 failure 记录）。
+- 此外旧版防重锁会把**手动测试推送**也写入 `last-feishu-push.txt`，若在早/晚报前 3 小时内手动测过，可能导致后续定时推送被跳过。
 
-本仓库现已做好两层保障：
-1. **仓库内已生效的改进**：
-   - 两个 workflow 已改到冷门分钟：`market-hourly.yml` → `cron: '7 * * * *'`，`public-brief.yml` → `cron: '23 23 * * *'` / `'53 11 * * *'`（北京时间 `07:23` / `19:53`，提前 7 分钟避开整点，让 AI 分析后飞书卡片更接近 `07:30` / `20:00` 送达）；
-   - `public-brief.yml` 已内置 **3 小时飞书防重锁**（`pulse-data/last-feishu-push.txt`）：无论外部定时器还是 GitHub 备份 cron 谁先触发，同一时段只会推送 **1 次**，不会双推；
-   - 前端页面可见时每 **10 分钟** 自动静默检测最新 `market.json`，切回标签页也会自动刷新；如果快照滞后超过 **95 分钟**，会显示黄色滞后提示。
-2. **准点零漏跑的终极方案（推荐启用以下任一外部定时器）**：
-   用免费外部定时器按时调用 GitHub `workflow_dispatch` API，绕开 GitHub cron 排队丢单。
+## 仓库侧已完成根治
+
+1. **按时段防重锁（`pulse-data/last-feishu-slot.txt`）**：
+   - 北京时间上午 `YYYY-MM-DD-am`、下午/晚间 `YYYY-MM-DD-pm` 各自独立加锁；
+   - **手动测试推送（`skip_if_pushed_recently=false`）绝不会占用时段锁**，不会再误拦早/晚报；
+   - 外部定时补跑或 GitHub 备份 `schedule` 遇到同一时段已完成时会在 **5 秒内提前退出**，不重复推飞书、不浪费 Gemini 额度。
+2. **失败不再静默**：
+   - `public-brief.yml` 新增失败告警步：定时/监控触发的构建、校验或发布失败时，会发送飞书短文本异常提醒（含 Actions 日志链接），外部监控器随后自动重试；
+   - `market-hourly.yml` 拉取行情遇到瞬时网络错误自动重试 1 次。
+3. **自愈补跑监控器（24/7 云端，无需服务器）**：
+   - 每 **15 分钟**巡检一次 `pulse-data/market.json`（超过 **50 分钟**未更新且无运行中任务 → 自动补跑 `market-hourly.yml`）；
+   - 在北京时间 **07:20–11:29** 与 **19:50–23:29** 窗口内巡检 `pulse-data/last-feishu-slot.txt`（未发送当前时段 → 自动补跑 `public-brief.yml` 并推送飞书）；
+   - 自带失败退避（行情 15 分钟、简报 30 分钟），并在 **PAT 过期（401/403）或行情滞后超 3 小时**时可选发飞书告警。
 
 ---
 
-## 第一步：创建最小权限 Fine-grained PAT（仅 1 分钟）
+## 最后一步（只需 3 分钟，任选方案 A 或 B 启用 24/7 云端触发）
+
+> 由于仓库内无法替你创建个人 GitHub PAT 或登录你的 Google/Cloudflare 账号，需由你本人一次性完成以下授权。启用后**无需开电脑、无需服务器、零费用**。
+
+### 第 1 步：创建最小权限 Fine-grained PAT（1 分钟）
 
 1. 打开 GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
 2. **Repository access**：选 `Only select repositories` → 仅勾选 `personal_analysis`
 3. **Permissions → Repository permissions**：
-   - **Actions**：设为 `Read and write`
-   - 其余权限保持 `No access`
-4. 设置有效期（例如 90 天或 1 年），生成后仅填入下面外部定时器，**切勿提交到仓库或发在群聊**。
+   - **Actions**：`Read and write`
+   - 其余权限保持 `No access`（公开库可读 `contents`，无需额外写权限）
+4. 生成并复制 Token（**仅填入下方外部定时器，严禁提交到仓库或发在群聊**）。
 
 ---
 
-## 方案 A（推荐首选，最稳免费）：Cloudflare Workers Cron Trigger
+### 方案 A（最省事推荐，无需新注册账号）：Google Apps Script
 
-> 注：若 `cron-job.org` 注册报错，优先直接用 **Cloudflare Workers**（免费额度充裕、全球边缘稳定触发、无需第三方小站账号），或备选 **Upstash QStash** / **Val Town**。
+直接复用你现有的 Google 账号，免费额度远超需求（每天运行约 3 分钟 / 限额 90 分钟，请求约 300 次 / 限额 20,000 次）。
 
-本仓库已内置现成的零依赖脚本 [workers/cron-dispatcher/src/index.js](../workers/cron-dispatcher/src/index.js)：
+1. 打开 https://script.google.com/ → **新建项目**（命名为 `pulse-cron-watchdog`）。
+2. 将 [scripts/gas_cron_dispatcher.gs](../scripts/gas_cron_dispatcher.gs) 的全部代码粘贴覆盖 `Code.gs`，点击保存。
+3. 点击左侧 **项目设置（齿轮）→ 脚本属性 → 添加脚本属性**：
+   - `GITHUB_REPO` = `haloerkay/personal_analysis`
+   - `GITHUB_REF` = `main`
+   - `GH_DISPATCH_TOKEN` = 第 1 步生成的 Fine-grained PAT
+   - `FEISHU_WEBHOOK` = （可选）你的飞书机器人 Webhook，仅用于 Token 过期或滞后超 3 小时告警
+4. 回到编辑器顶部函数下拉框，选择 **`installTriggers`** → 点击 **运行** → 按提示授权一次即可。
+5. （可选）选择 **`status`** 点运行，核对输出的北京时间、行情快照时间与 `lastFeishuSlot`。
 
-### 方式 1：命令行一键部署（推荐）
-```bash
-cd workers/cron-dispatcher
-cp wrangler.toml.example wrangler.toml
-npx wrangler login
-npx wrangler secret put GH_DISPATCH_TOKEN
-npx wrangler deploy
-```
+---
 
-### 方式 2：纯网页粘贴（免本地 Node/CLI）
-1. 登录 https://dash.cloudflare.com → **Workers & Pages → Create → Create Worker**（起名 `pulse-cron-dispatcher`）。
+### 方案 B（备选，全球边缘最稳）：Cloudflare Workers Cron
+
+使用单条 Cron 触发器（`5,20,35,50 * * * *`），远低于 Cloudflare 免费版限制。
+
+1. 登录 https://dash.cloudflare.com → **Workers & Pages → Create → Create Worker**（命名 `pulse-cron-dispatcher`）。
 2. 点 **Edit code**，完整粘贴 [workers/cron-dispatcher/src/index.js](../workers/cron-dispatcher/src/index.js) 并部署。
-3. 进入 Worker **Settings → Variables and Secrets**：
-   - 添加纯文本变量：`GITHUB_REPO` = `haloerkay/personal_analysis`、`GITHUB_REF` = `main`
-   - 添加 **Secret**：`GH_DISPATCH_TOKEN` = 你的 Fine-grained PAT
-4. 进入 **Settings → Trigger Events → Cron Triggers**，依次添加 3 条（UTC）：
-   - `0 * * * *`（每小时行情快照）
-   - `20 23 * * *`（北京时间 `07:20` 早报 + 飞书推送）
-   - `50 11 * * *`（北京时间 `19:50` 晚报 + 飞书推送）
+3. 在 **Settings → Variables and Secrets** 添加：
+   - 纯文本变量：`GITHUB_REPO` = `haloerkay/personal_analysis`、`GITHUB_REF` = `main`
+   - Secret：`GH_DISPATCH_TOKEN` = 第 1 步的 PAT（可选 Secret：`FEISHU_WEBHOOK`）
+4. 在 **Settings → Trigger Events → Cron Triggers** 添加 **1 条**：`5,20,35,50 * * * *`。
+5. 访问 `https://<你的worker域名>/health` 验证 `configured: true`。
+
+*(本地也可用 `workers/cron-dispatcher/wrangler.toml.example` 配合 `npx wrangler deploy`。)*
 
 ---
 
-## 方案 B（备选）：`cron-job.org` 或其他支持 HTTP POST 的免费定时器
+### 方案 C（其他 HTTP 定时器，如 Upstash QStash / EasyCron / 恢复后的 cron-job.org）
 
-若后续 `cron-job.org` 恢复可注册，或改用 **Upstash QStash** / **EasyCron** / **Val Town**，统一按以下请求参数配置即可：
+若使用普通 HTTP 定时器直接调 GitHub API：
+- **每小时行情（`:05`）**：`POST https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/market-hourly.yml/dispatches`，Body：`{"ref":"main"}`
+- **早晚简报（`07:20` / `19:50 Asia/Shanghai`）**：`POST https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/public-brief.yml/dispatches`，Body：`{"ref":"main","inputs":{"send_feishu":"true","skip_if_pushed_recently":"true"}}`
+- **Headers**：`Authorization: Bearer <PAT>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、`Content-Type: application/json`
 
-### 任务 1：每小时行情快照（0 Token）
-- **URL**：`https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/market-hourly.yml/dispatches`
-- **Schedule**：每小时的第 `02` 分钟（例如 `Every hour at :02`）
-- **Request Method**：`POST`
-- **Headers**：
-  - `Authorization`: `Bearer <你的 Fine-grained PAT>`
-  - `Accept`: `application/vnd.github+json`
-  - `X-GitHub-Api-Version`: `2022-11-28`
-  - `Content-Type`: `application/json`
-- **Request Body**：
-```json
-{"ref":"main"}
-```
-- 期望返回：`HTTP 204 No Content`（点击 **TEST RUN** 可立即实测）。
-
-### 任务 2：早晚简报 + 飞书推送（带 3h 防重）
-- **URL**：`https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/public-brief.yml/dispatches`
-- **Schedule**：每天 `07:20` 与 `19:50`（`Asia/Shanghai`）
-- **Request Method**：`POST`
-- **Headers**：同任务 1
-- **Request Body**：
-```json
-{"ref":"main","inputs":{"send_feishu":"true","skip_if_pushed_recently":"true"}}
-```
-- 期望返回：`HTTP 204 No Content`。
-
----
-
-> 启用方案 A 或 B 后，GitHub workflow 内的错峰 `schedule` 可直接保留作为双保险兜底；由于已开启 `last-feishu-push.txt` 3 小时防重，同一时段不会重复推送飞书。手动点 `Run workflow`（默认 `skip_if_pushed_recently=false`）仍可随时强推测试。
+> 启用方案 A/B/C 后，保留仓库内备份 `on.schedule` 即可；`last-feishu-slot.txt` 会保证同一早/晚时段最多推送 **1 次**。

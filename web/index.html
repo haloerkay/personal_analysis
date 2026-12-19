@@ -19,6 +19,7 @@
   <button data-view="hot" role="tab">热议</button>
   <button data-view="feed" role="tab">动态</button>
   <button data-view="future" role="tab" aria-controls="agenda">未来</button>
+  <button data-view="market" role="tab" aria-controls="marketPanel">市场</button>
 </div>
 <div class="actions">
   <button id="savedBtn" class="saved-btn" type="button" title="我的收藏" aria-label="我的收藏"><span id="savedBadge" class="saved-badge" hidden>0</span></button>
@@ -35,7 +36,7 @@
 <span class="mark">脉动情报 · 每日精选</span></section>
 
 <section id="agenda" class="panel agenda" role="tabpanel" aria-label="未来七天重要事件" hidden></section>
-<section id="marketPanel" class="market-panel" hidden>
+<section id="marketPanel" class="market-panel" role="tabpanel" aria-label="市场与资金温度计" hidden>
 <div class="between market-head">
 <h3>市场与资金温度计 <span class="mini">每小时更新 · 含链上稳定币与资金费率</span></h3>
 <div class="market-controls"><button id="marketRefresh" class="mini-btn" type="button">刷新行情</button><div id="marketTabs"></div></div>

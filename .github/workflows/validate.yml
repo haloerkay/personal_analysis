@@ -28,3 +28,6 @@ jobs:
 
       - name: Check read-only position observer
         run: node workers/test.mjs
+
+      - name: Check self-healing cron watchdog
+        run: node workers/cron-dispatcher/test.mjs

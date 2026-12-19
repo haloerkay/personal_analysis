@@ -207,17 +207,30 @@ def deliver(payload: dict) -> None:
     print("Feishu API accepted the Chinese interactive card digest.")
 
 
+def build_alert_payload(message: str, run_url: str = "") -> dict:
+    """Short failure alert card/text so scheduled build failures are never silent."""
+    text = f"科技简报 · 脉动情报定时任务异常提醒\n{_clean_md(message, 400)}"
+    if run_url and run_url.startswith("https://github.com/"):
+        text += f"\n运行日志：{run_url}"
+    return {"msg_type": "text", "content": {"text": text}}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--send", action="store_true")
     parser.add_argument("--text", action="store_true", help="Send plain-text payload instead of interactive card.")
+    parser.add_argument("--alert", default="", help="Send a short failure alert message (skips feed.json).")
+    parser.add_argument("--run-url", default="", help="Optional GitHub Actions run URL for --alert.")
     args = parser.parse_args()
-    data = json.loads((ROOT / "reports/live/pages/feed.json").read_text(encoding="utf-8"))
-    if args.text:
-        message = build_text(data)
-        payload = {"msg_type": "text", "content": {"text": message}}
+    if args.alert:
+        payload = build_alert_payload(args.alert, args.run_url)
     else:
-        payload = build_card_payload(data)
+        data = json.loads((ROOT / "reports/live/pages/feed.json").read_text(encoding="utf-8"))
+        if args.text:
+            message = build_text(data)
+            payload = {"msg_type": "text", "content": {"text": message}}
+        else:
+            payload = build_card_payload(data)
     if args.send:
         deliver(payload)
     else:

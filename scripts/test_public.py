@@ -359,3 +359,12 @@ assert "今日一页纸总览" in card_json
 assert "3 分钟速读" in (directory/"pulse.js").read_text(encoding="utf-8")
 assert 'data-view="future" role="tab" aria-controls="agenda">未来</button>' in index_html
 assert index_html.index('id="agenda"') < index_html.index('class="body"')
+assert 'data-view="market" role="tab" aria-controls="marketPanel">市场</button>' in index_html
+assert index_html.index('id="marketPanel"') < index_html.index('class="body"')
+
+from feishu_digest import build_alert_payload
+alert_msg = build_alert_payload("测试异常", "https://github.com/haloerkay/personal_analysis/actions/runs/1")
+assert alert_msg["msg_type"] == "text"
+assert "科技简报" in alert_msg["content"]["text"]
+assert "https://github.com/haloerkay/personal_analysis/actions/runs/1" in alert_msg["content"]["text"]
+print("Market tab & Feishu alert payload assertions passed.")

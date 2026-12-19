@@ -26,8 +26,17 @@ jobs:
           path: repo
           persist-credentials: false
 
-      - name: Fetch latest market snapshot (0 AI tokens)
-        run: python3 repo/scripts/market_snapshot.py --out /tmp/market.json
+      - name: Fetch latest market snapshot (0 AI tokens, retry once on transient failure)
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            if python3 repo/scripts/market_snapshot.py --out /tmp/market.json; then
+              exit 0
+            fi
+            echo "market_snapshot attempt ${attempt} failed, retrying in 15s..." >&2
+            sleep 15
+          done
+          exit 1
 
       - name: Publish market.json to pulse-data branch
         env:
