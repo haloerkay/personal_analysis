@@ -1,0 +1,51 @@
+{
+  "59a3bc9939b05d6b": {
+    "revision": "73ecfb8fc4b6669bff70375729401a4ab5396794a99300cc063c7601f581dad5",
+    "title": "OpenAI 发布支持全双工视频的 GPT-Live-1.2",
+    "summary": "新版可在观看共享画面的同时听取问题并实时回答，覆盖 ChatGPT 与开发接口。",
+    "impact": "远程协作可以减少反复截图和等待。实际体验取决于画面变化时的响应速度与识别准确率。",
+    "url": "https://openai.com/index/introducing-gpt-live-1-2"
+  },
+  "d6aa18c5f02ff355": {
+    "revision": "6cba445ae6e6bd0b2370bd1fc163ec3703da4cbb9b4444c2369790048b3f59c6",
+    "title": "Anthropic 将限制下一代 Opus 用于预训练研究",
+    "summary": "公司计划限制下一代 Opus 对预训练研究的支持，并放缓 Claude 在大语言模型研发方面的能力提升。",
+    "impact": "依赖模型设计训练实验的团队可能需要调整流程。公告范围有限，不能据此推断普通编程能力也会下降。",
+    "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research"
+  },
+  "88f5bfc0a828ea1a": {
+    "revision": "5435861ed02d719fe44be907a19eb8129299161a716d06491915362b0900762d",
+    "title": "OpenAI 研究人工监督能否跟上智能体决策",
+    "summary": "研究追踪 Codex 在实验设计中作出的决定，并考察研究人员能否识别这些决定。",
+    "impact": "只复核最终结果可能漏掉影响结论的实验选择。保存关键决策记录有助于事后审查。",
+    "url": "https://openai.com/index/human-oversight-of-ai-research"
+  },
+  "75074d94d5926bb8": {
+    "revision": "c590ac6c126ca67dd5166d4272bec7a6d1a215ed46564075682d5b2b50846490",
+    "title": "GitHub Copilot 正式接入谷歌 Gemini Helium",
+    "summary": "GitHub 宣布该模型正式可用，应用场景包括连续调用工具完成多步编程任务。",
+    "impact": "开发团队获得新的模型选择，实际节省的成本仍取决于任务成功率和重试次数。",
+    "url": "https://blog.github.com/changelog/2026-12-18-gemini-helium-in-github-copilot/"
+  },
+  "8180dba282188de8": {
+    "revision": "a5e7e92ac2f4f18ba1db0f8aee59884444077b8d9714df48471e539101262120",
+    "title": "美联储就调整银行监管金额门槛征求意见",
+    "summary": "美联储提议更新多项银行监管规定中的固定金额门槛，以反映经济环境变化。",
+    "impact": "部分银行的合规范围可能变化。提案仍处于征求意见阶段，不能据此推断利率路径。",
+    "url": "https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261217a.htm"
+  },
+  "485729a5cd782a00": {
+    "revision": "505f0b707c4317767aee624e257ea9ae10bc1e0c87c952539300eac70d8be3b7",
+    "title": "研究机构梳理美国证券代币化服务",
+    "summary": "PANews 转述 Tiger Research 对证券权益转移、后台整合及抵押品管理等服务的分析。",
+    "impact": "结算流程变化可能影响机构对链上基础设施的需求。业务规模仍要看实际接入机构与结算量。",
+    "url": "https://www.panewslab.com/zh/articles/01a28dc5-7b60-7401-8d45-0ae47287a18b"
+  },
+  "700e4d3ef1b291cb": {
+    "revision": "b2a67f802c52fb6c4769c4c5eba87f2d2c22e1c3c3267f57f4b3b83f57389376",
+    "url": "https://www.panewslab.com/zh/articles/01a28e5d-7f71-716c-a51a-a2daf02f9edc",
+    "title": "链上观察称一笔大额 ETH 多头仓位已经平仓",
+    "summary": "据 PANews 转述，链上分析师观察到一笔涉及 7.2 万枚 ETH 的多头仓位平仓，估算亏损 743 万美元。",
+    "impact": "这笔交易反映单个地址减少了方向性敞口。平多不能直接等同于现货抛售，地址归属及损益仍需核对。"
+  }
+}

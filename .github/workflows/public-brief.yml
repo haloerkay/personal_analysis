@@ -18,13 +18,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pulse-pages
+  group: pulse-data-write
   cancel-in-progress: false
 jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: write
       pages: write
@@ -68,9 +68,6 @@ jobs:
           GEMINI_THINKING_LEVEL: ${{ vars.GEMINI_THINKING_LEVEL || 'medium' }}
           GEMINI_REQUEST_INTERVAL_SEC: ${{ vars.GEMINI_REQUEST_INTERVAL_SEC || '6.5' }}
           GEMINI_MAX_LIVE_CALLS: ${{ vars.GEMINI_MAX_LIVE_CALLS || '0' }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
-          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
         run: python3 scripts/build_public.py
       - name: Save persistent AI analysis cache (survives 429 or downstream errors)
         if: always() && hashFiles('.cache/ai-analysis-cache.json') != ''

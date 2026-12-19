@@ -193,10 +193,13 @@ def fetch_article_text(url: str, user_agent: str, max_chars: int = 6000, timeout
             ctype = resp.headers.get("Content-Type", "").lower()
             if "text/html" not in ctype and "text/plain" not in ctype:
                 return ""
-            raw = resp.read(250_000).decode("utf-8", errors="replace")
+            raw = resp.read(1_500_000).decode("utf-8", errors="replace")
     except Exception:
         return ""
     raw = re.sub(r"(?is)<(script|style|noscript|svg|header|footer|nav).*?>.*?</\1>", " ", raw)
+    paragraphs = re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", raw)
+    raw = " ".join(p for p in paragraphs if len(p) > 45 and not re.search(
+        r"(?i)font-size:|@media|\.css-|ix:|us-gaap:|cookie policy|sign in to|subscribe to|enable javascript|all rights reserved", p))
     raw = re.sub(r"(?s)<[^>]+>", " ", raw)
     cleaned = re.sub(r"\s+", " ", html.unescape(raw)).strip()
     return cleaned[:max_chars]
@@ -649,90 +652,6 @@ def apply_cached_or_live_analyses(
     return stats
 
 
-def generate_daily_overview(
-    stories: list[dict],
-    pick_ids: list[str],
-    market: dict | None,
-    day_str: str,
-    persist_cache: bool = True,
-) -> dict | None:
-    """Generate a single concise Chinese Executive Brief per day, cached in runtime cache."""
-    runtime_path = get_runtime_cache_path()
-    cache = load_merged_cache(SEED_CACHE_PATH, runtime_path)
-    ov_key = f"__overview__{day_str}"
-    cached = cache.get(ov_key)
-    if isinstance(cached, dict) and cached.get("headline") and isinstance(cached.get("bullets"), list):
-        return cached
-
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not gemini_key or not stories:
-        return None
-
-    lookup = {s["id"]: s for s in stories}
-    top_rows = [lookup[i] for i in pick_ids if i in lookup]
-    extra = [s for s in stories if s["id"] not in set(pick_ids)][:8]
-    lines = []
-    for i, r in enumerate(top_rows + extra, 1):
-        lines.append(f"{i}. [{r.get('kind', '')}] {r['title']} — {str(r.get('summary') or '')[:90]}")
-
-    m_snap = []
-    for it in (market or {}).get("items") or []:
-        if it.get("symbol") in ("^NDX", "^GSPC", "SOXL", "NVDA", "MU", "ANT", "BTC-USD", "ETH-USD", "SOL-USD", "000300", "HSTECH"):
-            pct = f"{it['pct']:+.2f}%" if it.get("pct") is not None else "—"
-            m_snap.append(f"{it['label']} {pct}")
-    fg = (market or {}).get("fear_greed")
-    if fg:
-        m_snap.append(f"恐慌贪婪 {fg['value']}({fg['label']})")
-    liq = (market or {}).get("liquidity") or {}
-    if liq.get("stablecoin_total_b"):
-        m_snap.append(f"稳定币总市值 ${liq['stablecoin_total_b']}B")
-
-    prompt = (
-        "你是客观克制的科技与金融研究助理。严格依据下面给出的当日已核验新闻标题/摘要与公开市场快照，"
-        "生成一页纸中文总览，禁止编造任何未给出的数字，禁止投资建议/喊单。\n"
-        "只输出合法 JSON 对象，字段：\n"
-        '{"headline":"一句话概括今日核心主线（<=32字）",'
-        '"bullets":["【AI科技】...","【芯片与美股】...","【加密资金】...","【宏观/A港股】..."],'
-        '"try_it":"若当天有值得亲测的AI新模型/工具，写出名称+1步验证法；没有则留空字符串"}\n\n'
-        f"日期：{day_str}\n"
-        f"市场快照：{' · '.join(m_snap)}\n\n"
-        "核心素材：\n" + "\n".join(lines[:14])
-    )
-    primary_model, thinking_level = get_gemini_config()
-    fb_model = get_gemini_fallback_model(primary_model)
-    obj = None
-    used = ""
-    for mdl, level in [(primary_model, thinking_level)] + ([(fb_model, "low")] if fb_model else []):
-        try:
-            obj = _call_gemini(prompt, gemini_key, mdl, level)
-            used = f"Gemini API（{mdl} · {level}）"
-            break
-        except (RateLimitError, TransientServiceError) as exc:
-            print(f"Overview model {mdl} unavailable: {exc}")
-            continue
-        except Exception as exc:
-            print(f"Overview generation skipped on {mdl}: {type(exc).__name__}: {exc}")
-            break
-
-    if not isinstance(obj, dict) or not obj.get("headline") or not isinstance(obj.get("bullets"), list):
-        return None
-    bullets = [str(b).strip()[:160] for b in obj["bullets"] if str(b).strip()][:5]
-    if not bullets or not has_chinese(str(obj["headline"]), 4):
-        return None
-    entry = {
-        "date": day_str,
-        "headline": str(obj["headline"]).strip()[:60],
-        "bullets": bullets,
-        "try_it": str(obj.get("try_it") or "").strip()[:140],
-        "analyzer": used,
-        "verified_at": datetime.now(CST).strftime("%Y-%m-%d %H:%M CST"),
-    }
-    cache[ov_key] = entry
-    if persist_cache:
-        save_cache(cache, runtime_path)
-    return entry
-
-
 def translate_external_hot(ext_items: list[dict], persist_cache: bool = True) -> None:
     """Batch-translate external HN/Lobsters English titles in 1 lightweight API call."""
     if not ext_items:
@@ -764,7 +683,7 @@ def translate_external_hot(ext_items: list[dict], persist_cache: bool = True) ->
         + numbered
     )
     try:
-        res = _call_gemini(prompt, gemini_key, fb_model, "low")
+        res = _call_gemini(prompt, gemini_key, fb_model, "low", timeout=45)
     except Exception as exc:
         print(f"External hot batch translation skipped: {type(exc).__name__}: {exc}")
         return

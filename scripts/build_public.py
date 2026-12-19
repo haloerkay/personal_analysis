@@ -22,13 +22,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from analyze_public import (
-    apply_cached_or_live_analyses,
-    generate_daily_overview,
     has_chinese,
-    translate_external_hot,
 )
+from events import calendar
+from brief import prepare
+from analyze_public import translate_external_hot
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
-from market_snapshot import fetch_market_snapshot
+from market_snapshot import fetch_market_snapshot, STOCKS, WATCH
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "reports/live/pages"
@@ -36,7 +36,7 @@ CONFIG = load_json(ROOT / "config/sources.json")
 
 BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 CN_SOURCE_IDS = {"infoq_cn", "panews", "qbit", "wscn_articles", "wscn_lives", "chinanews_finance"}
-OFFICIAL_IDS = {"openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth"}
+OFFICIAL_IDS = {"sol_status", "gh_changelog", "fed_policy", "bea_news", "openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth"}
 
 TOPICS = ["AI 科技", "芯片与美股", "加密市场", "宏观经济"]
 
@@ -164,8 +164,19 @@ RESEARCH_IDS = {
 }
 
 
+EXTRA_PATTERNS = [(s["ticker"], re.compile(r"\b"+s["ticker"]+r"\b|"+s["aliases"], re.I))
+                  for s in STOCKS if s.get("aliases")]
+TICKER_PATTERNS.extend(EXTRA_PATTERNS)
+
+
 def extract_tags(sid: str, title: str) -> list[int]:
     """Return ordered list of matching category indices (0=AI, 1=Chips/US, 2=Crypto, 3=Macro)."""
+    if sid in {"bea_news", "fed_policy"}:
+        return [3] if re.search("GDP|Gross Domestic|Personal Income|Trade in Goods|FOMC|monetary policy|interest rate", title, re.I) else []
+    if sid == "sol_status":
+        return [2]
+    if sid == "gh_changelog":
+        return [0] if re.search("Copilot|agent|model|Claude|Codex", title, re.I) else []
     if sid == "fed_press":
         return [3] if FED_ALLOW.search(title) else []
     if sid == "scmp_tech" and not SCMP_ALLOW.search(title):
@@ -178,7 +189,7 @@ def extract_tags(sid: str, title: str) -> list[int]:
     tags: list[int] = []
     if AI.search(title):
         tags.append(0)
-    if CHIPS.search(title):
+    if CHIPS.search(title) or any(p.search(title) for sym, p in EXTRA_PATTERNS):
         tags.append(1)
     if CRYPTO.search(title):
         tags.append(2)
@@ -209,7 +220,7 @@ def extract_tickers(title: str, sid: str) -> list[str]:
         if pat.search(title):
             found.append(sym)
     # Always attach ticker for SEC issuer filings
-    sec_map = {"sec_nvda": "NVDA", "sec_mu": "MU", "sec_ant": "ANT"}
+    sec_map = {"sec_"+s["ticker"].lower(): s["ticker"] for s in STOCKS}
     if sid in sec_map and sec_map[sid] not in found:
         found.insert(0, sec_map[sid])
     return found[:3]
@@ -244,15 +255,19 @@ def _fetch_sec_json(src: dict, now: datetime) -> list[dict]:
     company = name.replace("美国证监会 · ", "")
     cik_num = str(int(cik))
     rows: list[dict] = []
-    for form, fdate, acc, doc in zip(forms, dates, accs, docs):
+    accepted = rec.get("acceptanceDateTime") or []
+    for form, fdate, acc, doc, stamp in zip(forms, dates, accs, docs, accepted):
         form_s = str(form).strip()
-        if form_s not in SEC_FORM_LABELS:
+        if form_s not in SEC_FORM_LABELS or not stamp:
             continue
         try:
-            ts = datetime.strptime(f"{fdate} 12:00", "%Y-%m-%d %H:%M").replace(tzinfo=CST)
+            ts = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if ts.tzinfo is None:
+                continue
+            ts = ts.astimezone(CST)
         except ValueError:
             continue
-        if not (now - timedelta(days=7) <= ts <= now + timedelta(hours=12)):
+        if not (now - timedelta(days=7) <= ts <= now):
             continue
         acc_clean = str(acc).replace("-", "")
         link = f"https://www.sec.gov/Archives/edgar/data/{cik_num}/{acc_clean}/{doc}" if doc else f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}"
@@ -417,7 +432,8 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
                 "tickers": extract_tickers(orig_title, sid),
                 "kind": kind,
                 "summary": snippet,
-                "raw_summary": raw_snippet[:400],
+                "raw_summary": raw_snippet[:1200],
+                "revision": item.content_hash,
                 "translated": is_zh,
                 "analysis": None,
                 "also_reported_by": [],
@@ -788,14 +804,14 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
             try:
                 old_payload = json.loads(day_file.read_text(encoding="utf-8"))
                 for old_row in old_payload.get("stories", []):
-                    if isinstance(old_row, dict) and old_row.get("id"):
+                    if isinstance(old_row, dict) and old_row.get("id") and old_row.get("translated"):
                         existing[old_row["id"]] = old_row
             except Exception:
                 pass
         for row in new_rows:
             rid = row["id"]
             prev = existing.get(rid)
-            if prev and prev.get("analysis") and not row.get("analysis"):
+            if prev and prev.get("revision") == row.get("revision") and prev.get("analysis") and not row.get("analysis"):
                 merged = dict(row)
                 merged["title"] = prev.get("title", row["title"])
                 merged["summary"] = prev.get("summary", row["summary"])
@@ -838,8 +854,14 @@ def main() -> None:
     sources = [s for s in CONFIG["sources"] if s.get("enabled", True)]
 
     states, candidates = [], []
-    with ThreadPoolExecutor(8) as pool:
-        for state, batch in pool.map(lambda s: read_source(s, now), sources):
+    def collect(source):
+        if source["format"] == "sec_json":
+            time.sleep(0.2)
+        return read_source(source, now)
+    with ThreadPoolExecutor(8) as pool, ThreadPoolExecutor(1) as sec_pool:
+        jobs = [(sec_pool if src["format"] == "sec_json" else pool).submit(collect, src) for src in sources]
+        for job in jobs:
+            state, batch = job.result()
             states.append(state)
             candidates.extend(batch)
 
@@ -847,61 +869,28 @@ def main() -> None:
     if not rows:
         raise SystemExit("No usable news. Keeping last deployment.")
 
+    cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0")
+    top = prepare(rows, now, CONFIG["user_agent"], int(cap) if cap.isdigit() else 0)
+    if not top:
+        raise SystemExit("No evidence-backed Chinese picks. Keeping last deployment.")
+    pick_ids = [r["id"] for r in top]
+    pending = len(rows)
+    rows = [r for r in rows if r.get("translated") and has_chinese(r["title"])]
+    pending -= len(rows)
+    for row in rows:
+        if not has_chinese(row["summary"]):
+            row["summary"] = "详见来源原文。"
     counts = Counter(r["source"] for r in rows)
-    for s in states:
-        s["count"] = counts[s["id"]]
-
+    for state in states:
+        state["count"] = counts[state["id"]]
     hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
     hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
     hot_topics = build_hot_topics(rows)
-
-    def pick_score(r: dict) -> float:
-        age = (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600
-        orig = r["orig_title"]
-        bonus = 0.0
-        if r["kind"] in ("监管", "官方"):
-            bonus += 11
-        elif r["kind"] in ("研究", "镜像"):
-            bonus += 9
-        if r["also_reported_by"]:
-            bonus += min(len(r["also_reported_by"]) * 6, 15)
-        if r["hot"].get("hn_points"):
-            bonus += min(math.log10(max(1, r["hot"]["hn_points"])) * 4.0, 12)
-        if re.search(r"发布|开源|推出|更新|模型|财报|业绩|指引|市值|预训练|安全|8-K|10-Q|10-K|6-K|Helium|\bMuse\b|Opus|Etched|加息|降息|通胀|巨鲸|ETF", orig, re.I):
-            bonus += 8
-        if r.get("tickers"):
-            bonus += 6
-        if re.search(r"^4 - |持股变动", orig, re.I):
-            bonus -= 9
-        return bonus - age * 0.45
-
-    ordered = sorted(rows, key=pick_score, reverse=True)
-    top: list[dict] = []
-    for r in ordered:
-        if len(top) < 8 and r["source"] not in {t["source"] for t in top} and sum(t["category"] == r["category"] for t in top) < 3:
-            top.append(r)
-    top = (top + [r for r in ordered if r not in top])[:8]
-    pick_ids = [r["id"] for r in top]
-
-    source_names = {s["id"]: s["name"] for s in states}
-    raw_cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0").strip()
-    try:
-        max_live_calls = max(0, int(raw_cap)) if raw_cap else 0
-    except ValueError:
-        max_live_calls = 0
-
-    ai_stats = apply_cached_or_live_analyses(
-        rows,
-        pick_ids=pick_ids,
-        source_names=source_names,
-        user_agent=CONFIG["user_agent"],
-        max_live_calls=max_live_calls,
-        persist_cache=True,
-        hot_ids=hot_ids,
-    )
-    market = fetch_market_snapshot()
-    overview = generate_daily_overview(rows, pick_ids, market, now.strftime("%Y-%m-%d"), persist_cache=True)
     translate_external_hot(external_hot, persist_cache=True)
+    external_hot = [x for x in external_hot if has_chinese(x.get("title_zh") or x["title"])]
+    market = fetch_market_snapshot()
+    agenda = calendar(datetime.now(CST))
+    overview = {"headline": "本期速览", "bullets": [r["title"] for r in top[:4]]}
 
     public_rows = []
     for r in rows:
@@ -929,6 +918,8 @@ def main() -> None:
         "categories": TOPICS,
         "market": market,
         "overview": overview,
+        "calendar": agenda,
+        "pending": pending,
         "stories": public_rows,
         "picks": pick_ids,
         "hot_ids": hot_ids,
@@ -959,7 +950,7 @@ def main() -> None:
     analyzed_count = sum(1 for r in public_rows if r.get("analysis"))
     print(
         f"{len(public_rows)} clustered items (from {len(candidates)} candidates), {analyzed_count} with AI analysis "
-        f"({ai_stats['live_done']} live, {ai_stats['fallback_done']} fallback), overview={'yes' if overview else 'no'}, "
+        f"{pending} pending translation, "
         f"hn={len(hn_signals)}, lobsters={len(lobsters_signals)}, ext_hot={len(external_hot)}, "
         f"topics={len(hot_topics)}, coins={len(coin_trending)}, market={len(market['items'])}, "
         f"failed {[s['id'] for s in states if s['status'] == 'failed']}"

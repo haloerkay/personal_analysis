@@ -7,6 +7,8 @@ so market data hiccups never break news brief publication.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from common import load_json
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +19,8 @@ from common import CST
 YAHOO_SYMBOLS = [
     ("us", "^NDX", "纳指100"),
     ("us", "^GSPC", "标普500"),
-    ("us", "^ICESEMI", "NYSE半导体基准"),
+    ("us", "^ICESEMIT", "纽约半导体总回报"),
+    ("us", "^IXIC", "纳斯达克综合"),
     ("us", "SOXL", "SOXL（3x半导体）"),
     ("us", "NVDA", "英伟达 NVDA"),
     ("us", "MU", "美光 MU"),
@@ -26,6 +29,12 @@ YAHOO_SYMBOLS = [
     ("crypto", "ETH-USD", "ETH"),
     ("crypto", "SOL-USD", "SOL"),
 ]
+
+WATCH = load_json(Path(__file__).resolve().parents[1] / "config/watchlist.json")["priority_1"]
+STOCKS = WATCH["us_equities_and_semis"]["core"]
+YAHOO_SYMBOLS += [("us", s["ticker"], s["name"]+" "+s["ticker"]) for s in STOCKS
+                  if s["ticker"] not in {item[1] for item in YAHOO_SYMBOLS}]
+
 
 FNG_ZH = {
     "Extreme Fear": "极度恐慌",
@@ -264,6 +273,8 @@ def fetch_market_snapshot() -> dict:
     liquidity: dict = {}
     if llama:
         liquidity.update(llama)
+    from events import etf_flows
+    liquidity["flows"] = etf_flows()
     if funding:
         liquidity["okx_funding"] = funding
     return {
@@ -271,7 +282,7 @@ def fetch_market_snapshot() -> dict:
         "items": items,
         "fear_greed": fng,
         "liquidity": liquidity if liquidity else None,
-        "note": "每小时自动更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。",
+        "note": "每小时自动更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 目标为纽约半导体指数单日表现的三倍。ETF 净流量按美国交易日统计。",
     }
 
 

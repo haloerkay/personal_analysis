@@ -329,3 +329,26 @@ with patch.dict(
     assert post.call_count == 2
 
 print("Public Chinese feed, gemini-helium 429 pause/resume, and mocked Feishu card delivery passed.")
+
+# Production publication gates, including stale seed cache and date differences.
+from datetime import datetime, timedelta
+from brief import valid
+from events import parse_bea, parse_bls, parse_fed
+from market_snapshot import YAHOO_SYMBOLS
+assert "^ICESEMIT" in {s[1] for s in YAHOO_SYMBOLS}
+assert all(has_chinese(row["title"]) and has_chinese(row["summary"]) for row in feed["stories"])
+selected = {r["id"]: r for r in feed["stories"] if r["id"] in feed["picks"]}
+assert all(x["analysis"] and 4 <= len(x["analysis"]["impact"]) <= 105 for x in selected.values())
+assert all(x["url"] in card_json for x in [selected[i] for i in feed["picks"][:5]])
+assert "亲测" not in card_json and "try_it" not in raw
+start = datetime.fromisoformat(feed["calendar"]["asof"])
+assert all(start <= datetime.fromisoformat(e["time"]) < start+timedelta(days=7)
+           and e["url"].startswith("https://") for e in feed["calendar"]["events"])
+for month, expected in [(1,21),(7,20)]:
+    feed_text = f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;TZID=America/New_York:2027{month:02}08T083000\nSUMMARY:Employment Situation"
+    assert list(parse_bls(feed_text))[0][0].hour == expected
+sample = {"title":"企业发布季度业绩","summary":"公司收入增长20%","impact":"仍需核实成本变化","quote":"Revenue grew by 20%"}
+assert valid(sample, sample["quote"])
+assert not valid(dict(sample, impact="下季度增长90%"),sample["quote"])
+assert not valid(dict(sample,quote="Unrelated source material"),sample["quote"])
+print("Short Chinese analysis, evidence gates and calendar tests passed.")

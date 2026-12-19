@@ -24,6 +24,7 @@ SITE = "https://haloerkay.github.io/personal_analysis/"
 def _clean_md(text: str, max_len: int) -> str:
     cleaned = re.sub(r"@all|<[^>]*>", "", str(text or ""), flags=re.I)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"[\[\]<>*]", "", cleaned)
     return cleaned[:max_len] + ("…" if len(cleaned) > max_len else "")
 
 
@@ -34,7 +35,7 @@ def build_card_payload(data: dict) -> dict:
     analyzed_total = sum(1 for s in data["stories"] if s.get("analysis"))
     lookup = {s["id"]: s for s in data["stories"]}
     names = {s["id"]: s["name"] for s in data["sources"]}
-    cats = data["categories"]
+
 
     elements: list[dict] = [
         {
@@ -66,6 +67,8 @@ def build_card_payload(data: dict) -> dict:
     btc_fr = next((x for x in (liq.get("okx_funding") or []) if x.get("symbol") == "BTC"), None)
     if btc_fr is not None:
         m_parts.append(f"BTC费率 {btc_fr['funding_pct']:+.4f}%")
+    for flow in liq.get("flows", []):
+        m_parts.append(f"{flow['coin']} ETF {flow['day'][5:]} 净流量 {flow['usd_m']:+g} 百万美元")
     if m_parts:
         elements.append(
             {
@@ -73,57 +76,26 @@ def build_card_payload(data: dict) -> dict:
                 "text": {"tag": "lark_md", "content": "**市场与资金快照（延迟参考）**：" + " · ".join(m_parts)},
             }
         )
-    ov = data.get("overview")
-    if isinstance(ov, dict) and ov.get("headline") and ov.get("bullets"):
-        ov_lines = [f"**今日主线总览**：{_clean_md(ov['headline'], 60)}"]
-        for b in ov["bullets"][:4]:
-            ov_lines.append("• " + _clean_md(b, 110))
-        if ov.get("try_it"):
-            ov_lines.append("• **值得亲测**：" + _clean_md(ov["try_it"], 100))
+    upcoming = (data.get("calendar") or {}).get("events", [])
+    if upcoming:
+        lines = ["**未来七天 · 北京时间**"]
+        for ev in upcoming[:6]:
+            lines.append(ev["time"][5:16].replace("T", " ") + "  ["+ev["title"]+"]("+ev["url"]+")")
+        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(lines)}})
+    card_picks = [lookup[k] for k in data["picks"] if lookup[k].get("analysis")][:5]
+    if not card_picks:
+        raise ValueError("No analyzed stories for delivery")
+    for i, row in enumerate(card_picks, 1):
+        info = row["analysis"]
+        story = (
+            f"**{i:02d}  {_clean_md(row['title'], 60)}**\n"
+            f"{_clean_md(row['summary'], 120)}\n"
+            f"**AI 简析**　{_clean_md(info['impact'], 105)}\n"
+            f"[原文地址]({row['url']}) · {names[row['source']]} · {info['evidence_scope']} · "
+            f"{row['time'][5:16].replace('T',' ')}"
+        )
         elements.append({"tag": "hr"})
-        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(ov_lines)}})
-    elements.append({"tag": "hr"})
-
-    card_picks = list(data["picks"][:5])
-    for i, key in enumerate(card_picks, 1):
-        row = lookup[key]
-        src_name = names.get(row["source"], row["source"])
-        cat_name = cats[row["category"]]
-        title = _clean_md(row["title"], 90)
-        url = row["url"]
-        pub = row["time"][5:16].replace("T", " ")
-        analysis = row.get("analysis")
-
-        if analysis:
-            multi = f" · 多源印证（{len(row['also_reported_by']) + 1} 家）" if row.get("also_reported_by") else ""
-            badge = f"{analysis['credibility']} · {analysis['evidence_scope']}{multi}"
-            summary = _clean_md(row.get("summary", ""), 180)
-            impact = _clean_md(analysis.get("impact", ""), 150)
-            risk = _clean_md(analysis.get("risk", ""), 120)
-            watch = _clean_md(analysis.get("watch", ""), 90)
-            md = (
-                f"**{i:02d}｜{cat_name}｜{src_name}｜{pub}｜{badge}**\n"
-                f"**标题**：{title}\n"
-                f"**核心总结**：{summary}\n"
-                f"**AI 深度分析（影响与传导）**：{impact}\n"
-                f"**风险与局限**：{risk}\n"
-                f"**后续观察**：{watch}\n"
-                f"**原文地址**：[点击查看来源]({url})\n"
-                f"`{url}`"
-            )
-        else:
-            summary = _clean_md(row.get("summary", "") or "暂未生成 AI 深度分析，请点击原文链接核实。", 140)
-            md = (
-                f"**{i:02d}｜{cat_name}｜{src_name}｜{pub}｜待 AI 分析**\n"
-                f"**标题**：{title}\n"
-                f"**摘要**：{summary}\n"
-                f"**原文地址**：[点击查看来源]({url})\n"
-                f"`{url}`"
-            )
-
-        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": md}})
-        if i < len(card_picks):
-            elements.append({"tag": "hr"})
+        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": story}})
 
     elements.append(
         {
@@ -131,7 +103,7 @@ def build_card_payload(data: dict) -> dict:
             "actions": [
                 {
                     "tag": "button",
-                    "text": {"tag": "plain_text", "content": "打开完整中文网页版（含弹窗深度分析）"},
+                    "text": {"tag": "plain_text", "content": "打开简报与七天日历"},
                     "url": SITE,
                     "type": "primary",
                 }
@@ -144,7 +116,7 @@ def build_card_payload(data: dict) -> dict:
             "elements": [
                 {
                     "tag": "plain_text",
-                    "content": "说明：内容基于公开信息源整理与核验，聚合线索不等同于官方一手证明；所有分析仅供研究参考，不构成投资建议。",
+                    "content": "日历以官方更新为准，行情可能延迟。AI 简析仅供参考。",
                 }
             ],
         }
@@ -187,7 +159,7 @@ def build_text(data: dict) -> str:
             f"总结：{summary}",
         ]
         if analysis:
-            block.append(f"AI分析：{_clean_md(analysis.get('impact', ''), 140)} 风险：{_clean_md(analysis.get('risk', ''), 90)}")
+            block.append(f"AI 简析　{_clean_md(analysis['impact'], 105)}")
         block.append(f"原文地址：{row['url']}")
         lines.append("\n".join(block))
     lines.append(f"\n完整中文网页版：{SITE}")
