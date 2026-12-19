@@ -17,6 +17,7 @@
   - 环境变量/GitHub 配置：
     - Secret `GEMINI_API_KEY`：从 [Google AI Studio](https://aistudio.google.com/) 纯净免费项目（**不绑卡**）获取；*注意：免费层请求可能被用于产品改进，严禁传入任何私人数据。*
     - Variable `GEMINI_MODEL`：默认 **`gemini-helium`**。
+    - Variable `GEMINI_FALLBACK_MODEL`：默认 **`gemini-3.8-flash`**（仅在主模型遇 `502/503/504` 或 `75s` 超时重试仍失败时临时兜底，并在弹窗中如实标注兜底模型名）。
     - Variable `GEMINI_THINKING_LEVEL`：支持 `minimal` / `low` / **`medium`（默认）** / `high` / `xhigh`。
     - 可选 Variable `GEMINI_REQUEST_INTERVAL_SEC`（默认 `6.5`）、`GEMINI_MAX_LIVE_CALLS`（默认 `0`，即不限制）。
     - 或改用任意 OpenAI 兼容接口：Secret `OPENAI_API_KEY`（可选 Variables：`OPENAI_BASE_URL`、`OPENAI_MODEL`）。

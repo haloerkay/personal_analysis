@@ -9,9 +9,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from analyze_public import (
+    DEFAULT_GEMINI_FALLBACK_MODEL,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_GEMINI_THINKING_LEVEL,
+    DEFAULT_REQUEST_TIMEOUT_SEC,
     RateLimitError,
+    TransientServiceError,
+    analyze_story_with_env,
     apply_cached_or_live_analyses,
     build_gemini_payload,
     extract_gemini_text,
@@ -40,7 +44,9 @@ assert "脉动情报" in index_html and "DAILY BRIEF" not in index_html and "PUL
 
 # Verify gemini-helium defaults and thinkingConfig payload + thought-part skipping
 assert DEFAULT_GEMINI_MODEL == "gemini-helium"
+assert DEFAULT_GEMINI_FALLBACK_MODEL == "gemini-3.8-flash"
 assert DEFAULT_GEMINI_THINKING_LEVEL == "medium"
+assert DEFAULT_REQUEST_TIMEOUT_SEC == 75
 g_payload = build_gemini_payload("test prompt", "medium")
 assert g_payload["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "medium"
 extracted = extract_gemini_text(
@@ -169,6 +175,48 @@ with tempfile.TemporaryDirectory() as tmp:
     from analyze_public import cache_key_for_story, load_cache
     assert cache_key_for_story(stories[0]) in merged
     assert len(merged) == len(load_cache()) + 1
+
+# Verify 503 transient retry and fallback model selection
+retry_story = {
+    "id": "fb1",
+    "title": "美光发布 2027 财年一季度财报",
+    "orig_title": "美光发布 2027 财年一季度财报",
+    "url": "https://example.com/fb-1",
+    "source": "sec_mu",
+    "time": "2026-12-19T14:00:00+08:00",
+    "kind": "监管",
+    "summary": "Revenue 636.13 billion 542.29 billion gross margin 86.7% FY2027 Q1",
+    "raw_summary": "Revenue 636.13 billion 542.29 billion gross margin 86.7% FY2027 Q1",
+}
+models_called: list[str] = []
+
+def fake_gemini_retry_ok(prompt, api_key, model, thinking_level, timeout=75):
+    models_called.append(model)
+    if len(models_called) == 1:
+        raise TransientServiceError("Gemini HTTP 503: high demand")
+    return dict(sample_analysis)
+
+with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "GEMINI_MODEL": "gemini-helium", "GEMINI_FALLBACK_MODEL": "gemini-3.8-flash"}), patch(
+    "analyze_public._call_gemini", side_effect=fake_gemini_retry_ok
+), patch("analyze_public.fetch_article_text", return_value=""):
+    res_retry = analyze_story_with_env(retry_story, "美国证监会 · 美光", "ua", sleep_fn=lambda _: None)
+assert res_retry is not None and models_called == ["gemini-helium", "gemini-helium"]
+assert res_retry["analyzer"] == "Gemini API（gemini-helium · medium）"
+
+models_called.clear()
+
+def fake_gemini_fallback(prompt, api_key, model, thinking_level, timeout=75):
+    models_called.append(model)
+    if model == "gemini-helium":
+        raise TransientServiceError("Gemini HTTP 503: persistent spike")
+    return dict(sample_analysis)
+
+with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "GEMINI_MODEL": "gemini-helium", "GEMINI_FALLBACK_MODEL": "gemini-3.8-flash"}), patch(
+    "analyze_public._call_gemini", side_effect=fake_gemini_fallback
+), patch("analyze_public.fetch_article_text", return_value=""):
+    res_fb = analyze_story_with_env(retry_story, "美国证监会 · 美光", "ua", sleep_fn=lambda _: None)
+assert res_fb is not None and models_called == ["gemini-helium", "gemini-helium", "gemini-3.8-flash"]
+assert "拥堵兜底" in res_fb["analyzer"] and "gemini-3.8-flash" in res_fb["analyzer"]
 
 # Verify Feishu interactive card payload & text fallback
 card = build_card_payload(feed)

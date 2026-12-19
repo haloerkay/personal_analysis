@@ -41,6 +41,7 @@ SEED_CACHE_PATH = ROOT / "data" / "ai-analysis-cache.json"
 DEFAULT_RUNTIME_CACHE_PATH = ROOT / ".cache" / "ai-analysis-cache.json"
 
 DEFAULT_GEMINI_MODEL = "gemini-helium"
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.8-flash"
 DEFAULT_GEMINI_THINKING_LEVEL = "medium"
 VALID_THINKING_LEVELS = {"minimal", "low", "medium", "high", "xhigh"}
 
@@ -48,6 +49,8 @@ DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_OPENAI_MODEL = "gpt-5-mini"
 
 DEFAULT_REQUEST_INTERVAL_SEC = 6.5
+DEFAULT_REQUEST_TIMEOUT_SEC = 75
+DEFAULT_TRANSIENT_BACKOFF_SEC = 8.0
 MAX_CACHE_AGE_DAYS = 45
 
 REQUIRED_FIELDS = (
@@ -76,6 +79,10 @@ class RateLimitError(RuntimeError):
         self.is_daily_quota = is_daily_quota
 
 
+class TransientServiceError(RuntimeError):
+    """Raised on temporary upstream congestion (HTTP 502/503/504 or read timeout)."""
+
+
 def get_runtime_cache_path() -> Path:
     raw = os.getenv("AI_CACHE_PATH", "").strip()
     return Path(raw) if raw else DEFAULT_RUNTIME_CACHE_PATH
@@ -87,6 +94,14 @@ def get_gemini_config() -> tuple[str, str]:
     if level not in VALID_THINKING_LEVELS:
         level = DEFAULT_GEMINI_THINKING_LEVEL
     return model, level
+
+
+def get_gemini_fallback_model(primary_model: str) -> str:
+    if "GEMINI_FALLBACK_MODEL" in os.environ:
+        fb = os.environ["GEMINI_FALLBACK_MODEL"].strip()
+    else:
+        fb = DEFAULT_GEMINI_FALLBACK_MODEL
+    return "" if not fb or fb == primary_model else fb
 
 
 def cache_key_for_story(story: dict) -> str:
@@ -323,7 +338,13 @@ def _parse_http_error(exc: urllib.error.HTTPError) -> tuple[str, float | None, b
     return compact, retry_after, is_daily
 
 
-def _call_gemini(prompt: str, api_key: str, model: str, thinking_level: str, timeout: int = 45) -> dict:
+def _call_gemini(
+    prompt: str,
+    api_key: str,
+    model: str,
+    thinking_level: str,
+    timeout: int = DEFAULT_REQUEST_TIMEOUT_SEC,
+) -> dict:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:generateContent"
     body = build_gemini_payload(prompt, thinking_level)
     req = urllib.request.Request(
@@ -338,12 +359,26 @@ def _call_gemini(prompt: str, api_key: str, model: str, thinking_level: str, tim
         detail, retry_after, is_daily = _parse_http_error(exc)
         if exc.code == 429:
             raise RateLimitError(f"HTTP 429: {detail}", retry_after_sec=retry_after, is_daily_quota=is_daily) from None
+        if exc.code in {502, 503, 504}:
+            raise TransientServiceError(f"Gemini HTTP {exc.code}: {detail}") from None
         raise RuntimeError(f"Gemini HTTP {exc.code}: {detail}") from None
+    except (TimeoutError, socket.timeout) as exc:
+        raise TransientServiceError(f"Gemini timeout after {timeout}s: {exc}") from None
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+            raise TransientServiceError(f"Gemini timeout after {timeout}s: {exc.reason}") from None
+        raise
     text = extract_gemini_text(data)
     return _extract_json_object(text)
 
 
-def _call_openai_compat(prompt: str, api_key: str, base_url: str, model: str, timeout: int = 45) -> dict:
+def _call_openai_compat(
+    prompt: str,
+    api_key: str,
+    base_url: str,
+    model: str,
+    timeout: int = DEFAULT_REQUEST_TIMEOUT_SEC,
+) -> dict:
     url = base_url.rstrip("/") + "/chat/completions"
     body = {
         "model": model,
@@ -366,12 +401,21 @@ def _call_openai_compat(prompt: str, api_key: str, base_url: str, model: str, ti
         detail, retry_after, is_daily = _parse_http_error(exc)
         if exc.code == 429:
             raise RateLimitError(f"HTTP 429: {detail}", retry_after_sec=retry_after, is_daily_quota=is_daily) from None
+        if exc.code in {502, 503, 504}:
+            raise TransientServiceError(f"OpenAI-compatible HTTP {exc.code}: {detail}") from None
         raise RuntimeError(f"OpenAI-compatible HTTP {exc.code}: {detail}") from None
+    except (TimeoutError, socket.timeout) as exc:
+        raise TransientServiceError(f"OpenAI-compatible timeout after {timeout}s: {exc}") from None
     text = data["choices"][0]["message"]["content"]
     return _extract_json_object(text)
 
 
-def analyze_story_with_env(story: dict, source_name: str, user_agent: str) -> dict | None:
+def analyze_story_with_env(
+    story: dict,
+    source_name: str,
+    user_agent: str,
+    sleep_fn=time.sleep,
+) -> dict | None:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     openai_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not gemini_key and not openai_key:
@@ -395,12 +439,41 @@ def analyze_story_with_env(story: dict, source_name: str, user_agent: str) -> di
 
     if gemini_key:
         model, thinking_level = get_gemini_config()
-        raw_obj = _call_gemini(prompt, gemini_key, model, thinking_level)
+        fallback_model = get_gemini_fallback_model(model)
+        raw_obj = None
         analyzer = f"Gemini API（{model} · {thinking_level}）"
+        last_transient: TransientServiceError | None = None
+
+        for attempt in range(2):
+            try:
+                raw_obj = _call_gemini(prompt, gemini_key, model, thinking_level)
+                last_transient = None
+                break
+            except TransientServiceError as exc:
+                last_transient = exc
+                if attempt == 0:
+                    print(f"Transient error on {model} for {story.get('id')}; retrying once after {DEFAULT_TRANSIENT_BACKOFF_SEC:.0f}s: {exc}")
+                    sleep_fn(DEFAULT_TRANSIENT_BACKOFF_SEC)
+
+        if raw_obj is None and last_transient is not None:
+            if not fallback_model:
+                raise last_transient
+            print(f"Primary {model} still unavailable for {story.get('id')}; falling back to {fallback_model}.")
+            raw_obj = _call_gemini(prompt, gemini_key, fallback_model, thinking_level)
+            analyzer = f"Gemini API（{fallback_model} · {thinking_level}，{model} 拥堵兜底）"
     else:
         base_url = os.getenv("OPENAI_BASE_URL", DEFAULT_OPENAI_BASE_URL).strip() or DEFAULT_OPENAI_BASE_URL
         model = os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
-        raw_obj = _call_openai_compat(prompt, openai_key, base_url, model)
+        raw_obj = None
+        for attempt in range(2):
+            try:
+                raw_obj = _call_openai_compat(prompt, openai_key, base_url, model)
+                break
+            except TransientServiceError as exc:
+                if attempt == 1:
+                    raise
+                print(f"Transient error on {model} for {story.get('id')}; retrying once after {DEFAULT_TRANSIENT_BACKOFF_SEC:.0f}s: {exc}")
+                sleep_fn(DEFAULT_TRANSIENT_BACKOFF_SEC)
         analyzer = f"LLM API（{model}）"
 
     ok, cleaned, warnings = validate_analysis(raw_obj, f"{story.get('orig_title', '')}\n{evidence_text}")

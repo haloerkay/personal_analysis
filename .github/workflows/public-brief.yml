@@ -18,7 +18,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       pages: write
@@ -42,6 +42,7 @@ jobs:
           AI_CACHE_PATH: .cache/ai-analysis-cache.json
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-helium' }}
+          GEMINI_FALLBACK_MODEL: ${{ vars.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash' }}
           GEMINI_THINKING_LEVEL: ${{ vars.GEMINI_THINKING_LEVEL || 'medium' }}
           GEMINI_REQUEST_INTERVAL_SEC: ${{ vars.GEMINI_REQUEST_INTERVAL_SEC || '6.5' }}
           GEMINI_MAX_LIVE_CALLS: ${{ vars.GEMINI_MAX_LIVE_CALLS || '0' }}
