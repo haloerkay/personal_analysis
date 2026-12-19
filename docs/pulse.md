@@ -1,26 +1,37 @@
-# Pulse 公开版
+# 脉动情报 · 公开版说明
 
-[打开网页](https://haloerkay.github.io/personal_analysis/) · [运行或检查工作流](https://github.com/haloerkay/personal_analysis/actions/workflows/public-brief.yml) · [添加飞书密钥](https://github.com/haloerkay/personal_analysis/settings/secrets/actions/new)
+[打开全中文网页](https://haloerkay.github.io/personal_analysis/) · [运行或检查工作流](https://github.com/haloerkay/personal_analysis/actions/workflows/public-brief.yml) · [配置 GitHub 密钥](https://github.com/haloerkay/personal_analysis/settings/secrets/actions/new)
 
-北京时间 07:30 和 20:00 计划触发 GitHub Actions。调度可能延迟。页面按采集时间展示近七天的公开报道，按链接和同标题去重，每个源最多九条。精选按时效、来源、语言、主题和多样性排序，不代表所有重大新闻。摘要为订阅源提供的节选，使用来源链接核查。页面图形不表示行情。浏览器收藏不上传。
+北京时间 `07:30` 与 `20:00` 计划自动触发 GitHub Actions（调度可能略有延迟）。页面按采集时间展示近七日公开科技与市场报道，自动过滤促销信息并对同源/同标题去重。
 
-网站只发布工作流在干净环境内生成的 HTML、CSS、脚本与公开数据。没有读写私人 AI 对话、持仓或账户的通道。现有 ChatGPT、Gemini 定时任务独立运行。未接入行情、私人预警或自动交易。若没有可展示的报道，构建失败并保留上一版。
+## 全中文展示与 AI 深度分析
 
-## 飞书群接收
+- **静态页面全中文**：界面、分类、信源名称、弹窗与飞书卡片均为简体中文；外文条目在弹窗底部折叠保留「原始外文标题」，方便溯源核对。
+- **高质量弹窗分析**：点击任意新闻标题或「查看 AI 深度分析」，可查看：
+  - **核心总结**（忠实来源事实与数字）
+  - **核心看点** / **直接影响与潜在传导** / **反方视角与风险局限** / **后续可验证观察指标**
+  - **核验说明与证据范围**（严格区分 `已核验正文`、`仅基于摘要` 与 `聚合线索`）
+- **后续自动分析配置（可选，0 元起步）**：
+  - 当前仓库已内置 `data/ai-analysis-cache.json`（已核验的公开新闻中文翻译与分析缓存）。
+  - 如需未来每轮自动抓取到的**新增外文/中文新闻**也自动生成高质量中文分析，可在 GitHub Repository Secrets 新增：
+    - `GEMINI_API_KEY`：从 [Google AI Studio](https://aistudio.google.com/) 获取（默认模型 `gemini-3.8-flash`，可在 Variables 中用 `GEMINI_MODEL` 覆盖）；*注意：免费层请求可能被用于产品改进，严禁传入任何私人数据。*
+    - 或改用任意 OpenAI 兼容接口：`OPENAI_API_KEY`（可选 Variables：`OPENAI_BASE_URL`、`OPENAI_MODEL`）。
+  - 未配置密钥且缓存未命中时，程序**绝不编造假分析**，仅诚实标注“暂未生成 AI 深度分析”。
 
-1. 在飞书桌面端打开获准接收的群，进入群设置 → 群机器人 → 添加机器人 → 自定义机器人。设置关键词「科技简报」。可启用签名校验。
-2. 进入上方 GitHub 密钥入口，在 Repository secrets 新建 `FEISHU_WEBHOOK`，值为完整机器人地址。启用签名时另建 `FEISHU_SECRET`，值为签名密钥。不要存入代码、日志或公开变量。
-3. 从工作流页选择 Run workflow，选择 main，勾选 send_feishu，运行一次。未勾选仅更新网页。定时运行在网页部署成功后自动尝试推送，密钥缺失时跳过。手动重跑会再次发消息。
-4. 核对目标群实际收件，开启飞书的消息通知、群提醒与系统通知权限。失败时先核对关键词、签名与 IP 限制，不要在公开 issue 粘贴凭据。移除 Webhook 密钥即可停发。
+## 飞书群卡片推送
 
-## 本地预览
+1. 创建自定义机器人，安全设置建议启用「自定义关键词：`科技简报`」和/或「签名校验」。
+2. 在 GitHub Repository Secrets 新建 `FEISHU_WEBHOOK`（完整 Webhook 地址）；启用签名时另建 `FEISHU_SECRET`。**严禁将 Webhook 写入代码、公开文档或 Issue。**
+3. 推送采用**全中文飞书交互卡片**（`msg_type: interactive`），包含：
+   - 标题（含 `科技简报` 关键词）
+   - 每条精选的中文标题、可信度与证据等级、核心总结、AI 深度分析（影响/风险/后续观察）、直接可点击的原文地址及完整 URL
+   - 底部一键打开完整中文网页版按钮
+4. 在工作流页手动点击 `Run workflow` 并勾选 `send_feishu` 即可测试发送；移除 `FEISHU_WEBHOOK` 即可停发。
 
-在仓库根目录运行以下命令，直接打开 `reports/live/pages/index.html`。最后两条命令使用模拟请求和本地消息预览，不实际发群消息。
+## 本地预览与校验
 
 ```sh
 python scripts/build_public.py
 python scripts/test_public.py
 python scripts/feishu_digest.py
 ```
-
-[飞书官方自定义机器人指南](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)

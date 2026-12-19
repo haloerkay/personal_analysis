@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101516">
 <meta name="referrer" content="no-referrer">
-<title>Pulse · 科技与市场简报</title>
+<title>脉动情报 · 每日科技与市场简报</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2321e3af'/%3E%3Cpath d='M3 17h7l4-10 5 18 3-8h7' stroke='%23141820' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="pulse.css">
 <script defer src="feed.js"></script>
@@ -13,31 +13,31 @@
 </head>
 <body>
 <header><nav class="wrap">
-<a class="logo" href="./index.html" aria-label="Pulse 首页"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#56e5b5"/><path d="M5 19h7l4-11 5 20 3-9h7" fill="none" stroke="#10231f" stroke-width="3" stroke-linejoin="round"/></svg>Pulse</a>
-<div id="nav"><button class="active" data-view="picks">精选简报</button><button data-view="latest">时间线</button><button data-view="saved">收藏</button></div>
-<div class="actions"><button id="searchOpen" title="搜索新闻 ( / )" aria-label="搜索"></button><button id="theme" title="切换明暗主题" aria-label="切换明暗主题"></button></div>
+<a class="logo" href="./index.html" aria-label="脉动情报首页"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#56e5b5"/><path d="M5 19h7l4-11 5 20 3-9h7" fill="none" stroke="#10231f" stroke-width="3" stroke-linejoin="round"/></svg>脉动情报</a>
+<div id="nav"><button class="active" data-view="picks">精选简报</button><button data-view="latest">时间线</button><button data-view="saved">我的收藏</button></div>
+<div class="actions"><button id="searchOpen" title="搜索新闻（快捷键 /）" aria-label="搜索"></button><button id="theme" title="切换明暗主题" aria-label="切换明暗主题"></button></div>
 </nav></header>
 <main class="wrap">
 <section class="hero">
 <canvas id="mesh" aria-hidden="true"></canvas>
-<div class="copy"><div class="date"><i></i><span id="date">DAILY BRIEF</span></div>
+<div class="copy"><div class="date"><i></i><span id="date">每日情报简报</span></div>
 <h1>科技与市场简报</h1>
 <div class="metrics"><span id="stamp"></span><b></b><span id="counts"></span></div></div>
-<span class="mark">PULSE &nbsp; / &nbsp; DAILY SIGNAL</span></section>
+<span class="mark">脉动情报 · 每日精选</span></section>
 <div class="body">
 <section>
-<div id="searchBox" hidden><input type="search" placeholder="搜索标题、摘要或信源" aria-label="搜索关键词" id="search"><button id="cancel">取消</button></div>
+<div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析或信源" aria-label="搜索关键词" id="search"><button id="cancel">取消</button></div>
 <div class="sectionTitle"><h2 id="heading">焦点动态</h2><button class="small" id="share">分享本期</button></div>
 <div id="filters"></div>
 <div id="list" aria-live="polite"></div>
 <button id="more" hidden>加载更多</button>
 </section>
 <aside>
-<section class="panel"><div class="between"><h3>本期分布</h3><span class="mini">7 日内</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
+<section class="panel"><div class="between"><h3>本期分布</h3><span class="mini">近 7 日</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
 <section class="panel"><div class="between"><h3>信源状态</h3><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll"></button></section>
-<div class="hint">北京时间 07:30 / 20:00 计划更新，实际以页面时间为准。内容来自公开订阅源，按关键词和时效筛选，保留原文语言。图形仅作装饰。</div>
+<div class="hint">北京时间 07:30 / 20:00 计划自动更新（调度可能略有延迟）。点击任一标题可查看中文核心总结与 AI 深度分析（注明证据范围与风险提示）。内容仅供公开研究参考，不构成投资建议。</div>
 </aside></div>
-<footer>Pulse &nbsp; / &nbsp; 公开科技与市场资讯 <span>收藏仅保存在当前浏览器</span></footer>
+<footer>脉动情报 &nbsp;/&nbsp; 公开科技与市场资讯（全中文展示） <span>收藏仅保存在当前浏览器</span></footer>
 </main>
-<dialog id="detail"><button aria-label="关闭" class="x" id="close">×</button><div id="inside"></div></dialog>
+<dialog id="detail"><button aria-label="关闭弹窗" class="x" id="close">×</button><div id="inside"></div></dialog>
 <div id="toast" role="status" hidden></div></body></html>

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+WEBHOOK_SECRET_RE = re.compile(r"open\.feishu\.cn/open-apis/bot/v2/hook/[0-9a-f]{8}-[0-9a-f-]{20,}", re.I)
 
 REQUIRED_FILES = [
     "README.md",
@@ -79,6 +81,8 @@ def main() -> int:
         for pat in forbidden:
             if pat in text:
                 errors.append(f"Forbidden public-repo pattern {pat!r} found in {rel.as_posix()}")
+        if WEBHOOK_SECRET_RE.search(text):
+            errors.append(f"Potential live Feishu webhook URL found in {rel.as_posix()}")
 
     if errors:
         print("VALIDATION FAILED:", file=sys.stderr)

@@ -16,7 +16,8 @@ theme();icon($('searchOpen'),'search');icon($('share'),'share');
 $('date').textContent=date.replaceAll('-',' / ')+'   ·   星期'+'日一二三四五六'[new Date(date).getUTCDay()];
 $('stamp').textContent='北京时间 '+d.generated.slice(11,16)+' 更新';
 const ok=d.sources.filter(s=>s.status==='ok').length;
-$('counts').textContent=ok+' 个信源 · '+d.stories.length+' 篇报道';
+const aiCount=d.stories.filter(s=>s.analysis).length;
+$('counts').textContent=ok+' 个信源 · '+d.stories.length+' 篇报道 · '+aiCount+' 篇含 AI 分析';
 $('health').textContent=ok+' / '+d.sources.length+' 采集成功';
 $('number').textContent=d.stories.length;
 let pct=0;const parts=d.categories.map((name,i)=>{
@@ -36,38 +37,115 @@ function sourcePanel(){
 }
 $('showAll').onclick=()=>{expanded=!expanded;sourcePanel()};
 function choose(i,id=''){view='latest';cat=i;src=id;$('search').value='';limit=12;render();$('heading').scrollIntoView({block:'start'})}
-function meta(s){
+function meta(s,includeAi=false){
  const n=el('div','meta'),time=s.time.startsWith(date)?s.time.slice(11,16):s.time.slice(5,16).replace('T',' ');
- n.append(el('span','badge c'+s.category,d.categories[s.category]),sources.get(s.source)||s.source,el('span','dot'),el('time','',time));return n
+ n.append(el('span','badge c'+s.category,d.categories[s.category]),sources.get(s.source)||s.source,el('span','dot'),el('time','',time));
+ if(includeAi){
+  if(s.analysis){n.append(el('span','badge ai','AI 深度分析'))}
+  else if(!s.translated){n.append(el('span','badge warn','待中文翻译'))}
+ }
+ return n
 }
-function original(s){
- const a=el('a','',s.kind==='聚合'?'查看聚合页':'查看原文');a.href=s.url;a.target='_blank';a.rel='noreferrer noopener';icon(a,'arrow');return a
+function original(s,cls=''){
+ const a=el('a',cls,s.kind==='聚合'?'查看聚合来源':'查看原文');a.href=s.url;a.target='_blank';a.rel='noreferrer noopener';icon(a,'arrow');return a
+}
+function formatAnalysisText(s){
+ const a=s.analysis;
+ if(!a)return `${s.title}\n${s.summary||''}\n原文地址：${s.url}`;
+ return [
+  `【${s.title}】`,
+  `来源：${sources.get(s.source)||s.source}（${a.credibility} · ${a.evidence_scope}）`,
+  `时间：${s.time.slice(0,16).replace('T',' ')} 北京时间`,
+  `\n核心总结：\n${s.summary}`,
+  `\n核心看点：\n${a.importance}`,
+  `\n影响与传导：\n${a.impact}`,
+  `\n反方视角与风险：\n${a.risk}`,
+  `\n后续观察指标：\n${a.watch}`,
+  `\n核验说明：${a.note}`,
+  `\n原文地址：${s.url}`
+ ].join('\n');
+}
+function analysisBlock(title,text,extraCls=''){
+ const box=el('div','analysis-item'+(extraCls?' '+extraCls:''));
+ box.append(el('h5','',title),el('p','',text));
+ return box;
 }
 function show(s){
- const foot=el('div','rowfoot'),copy=el('button','','复制链接');
- copy.onclick=()=>share(s.url);foot.append(copy,original(s));
- $('inside').replaceChildren(meta(s),el('h2','',s.title),el('p','',s.summary||'请打开来源链接查看全文。'),el('div','hint',s.time.slice(0,16).replace('T',' ')+' 北京时间 · '+s.kind+'来源'),foot);
- $('detail').showModal()
+ const container=$('inside');
+ container.replaceChildren();
+ container.append(meta(s,false),el('h2','',s.title));
+
+ const badges=el('div','ai-badges');
+ badges.append(el('span','badge',s.kind+'来源'));
+ if(s.analysis){
+  badges.append(el('span','badge ai',s.analysis.credibility),el('span','badge c1','证据范围：'+s.analysis.evidence_scope));
+ }else if(!s.translated){
+  badges.append(el('span','badge warn','待接入翻译/分析'));
+ }
+ container.append(badges);
+
+ const sumBox=el('div','box');
+ sumBox.append(el('h4','','核心总结（忠实来源事实）'),el('p','',s.summary||'暂无摘要，请点击下方查看原文。'));
+ container.append(sumBox);
+
+ if(s.analysis){
+  const grid=el('div','analysis-grid');
+  grid.append(
+   analysisBlock('核心看点',s.analysis.importance),
+   analysisBlock('直接影响与潜在传导',s.analysis.impact),
+   analysisBlock('反方视角与风险局限',s.analysis.risk,'risk'),
+   analysisBlock('后续可验证观察指标',s.analysis.watch,'watch')
+  );
+  container.append(grid);
+  container.append(el('div','verify-note','核验说明：'+s.analysis.note+(s.analysis.analyzer?' ｜ 分析方式：'+s.analysis.analyzer:'')+(s.analysis.verified_at?' ｜ 核验时间：'+s.analysis.verified_at:'')));
+ }else{
+  container.append(el('div','empty-ai','本条暂未生成 AI 深度分析。为保证准确性，未分析内容绝不编造结论；请直接打开原文核实。若需后续自动生成全中文总结与分析，可在 GitHub 仓库 Secrets 中配置免费 GEMINI_API_KEY。'));
+ }
+
+ if(s.orig_title&&s.orig_title!==s.title){
+  const det=el('details','orig');
+  det.append(el('summary','','查看原始外文标题（便于溯源核对）'),el('p','',s.orig_title));
+  container.append(det);
+ }
+
+ const foot=el('div','rowfoot');
+ const actions=el('div','modal-actions');
+ const copyLink=el('button','sec-btn','复制链接');
+ copyLink.onclick=()=>share(s.url,'已复制原文链接');
+ const copyAll=el('button','sec-btn',s.analysis?'复制 AI 分析':'复制摘要');
+ copyAll.onclick=()=>share(formatAnalysisText(s),s.analysis?'已复制中文总结与 AI 分析':'已复制摘要与链接');
+ actions.append(copyLink,copyAll);
+ foot.append(actions,original(s,'primary-btn'));
+ container.append(el('div','hint',s.time.slice(0,16).replace('T',' ')+' 北京时间 · 以上分析仅供公开研究参考，不构成投资建议。'),foot);
+ $('detail').showModal();
 }
 $('close').onclick=()=>$('detail').close();
-$('detail').onclick=e=>{if(e.target===$('detail')&&!e.target.contains(document.elementFromPoint(e.clientX,e.clientY)?.parentElement)) {const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
+$('detail').onclick=e=>{if(e.target===$('detail')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 function render(){
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  const q=$('search').value.trim().toLowerCase();
  $('heading').textContent=q?'搜索结果':src?sources.get(src):{picks:'焦点动态',latest:'新闻时间线',saved:'我的收藏'}[view];
  $('filters').replaceChildren();
  ['全部',...d.categories].forEach((name,i)=>{const b=el('button',cat===i-1?'on':'',name);b.onclick=()=>{cat=i-1;src='';limit=12;render()};$('filters').append(b)});
- const rows=(view==='saved'?saved:d.stories).filter(s=>(cat<0||s.category===cat)&&(!src||src===s.source)&&(!q||[s.title,s.summary,sources.get(s.source),d.categories[s.category]].join(' ').toLowerCase().includes(q)));
- if(view==='picks'){const score=s=>d.picks.includes(s.id)?d.picks.indexOf(s.id):10;rows.sort((a,b)=>score(a)-score(b))}
+ const rows=(view==='saved'?saved:d.stories).filter(s=>{
+  if(cat>=0&&s.category!==cat)return false;
+  if(src&&src!==s.source)return false;
+  if(!q)return true;
+  const hay=[s.title,s.orig_title||'',s.summary,sources.get(s.source),d.categories[s.category],s.analysis?Object.values(s.analysis).join(' '):''].join(' ').toLowerCase();
+  return hay.includes(q);
+ });
+ if(view==='picks'){const score=s=>d.picks.includes(s.id)?d.picks.indexOf(s.id):99;rows.sort((a,b)=>score(a)-score(b))}
  $('list').replaceChildren();
  rows.slice(0,limit).forEach((s,i)=>{
   const a=el('article'),body=el('div'),ttl=el('button','title',s.title),foot=el('div','rowfoot'),yes=saved.some(v=>v.id===s.id),save=el('button',yes?'save saved':'save');
   ttl.onclick=()=>show(s);save.title=yes?'取消收藏':'收藏到本机';save.setAttribute('aria-label',save.title);save.setAttribute('aria-pressed',String(yes));icon(save,'save',yes);
   save.onclick=()=>{saved=yes?saved.filter(t=>t.id!==s.id):[s,...saved];try{localStorage.pulseStories=JSON.stringify(saved);toast(yes?'已取消收藏':'已收藏到本机')}catch{toast('仅本次浏览可用')}render()};
-  foot.append(el('span','',s.kind==='聚合'?'聚合线索 · 请核对首发':s.kind+'来源'),original(s));
-  body.append(meta(s),ttl);if(s.summary)body.append(el('p','summary',s.summary));body.append(foot);a.append(el('div','idx',String(i+1).padStart(2,'0')),body,save);$('list').append(a)
+  const openBtn=el('button','openDetail',s.analysis?'查看 AI 深度分析':'查看详情');
+  openBtn.onclick=()=>show(s);
+  foot.append(el('span','',s.kind==='聚合'?'聚合线索 · 请核对首发':s.kind+'来源'),openBtn,original(s));
+  body.append(meta(s,true),ttl);if(s.summary)body.append(el('p','summary',s.summary));body.append(foot);a.append(el('div','idx',String(i+1).padStart(2,'0')),body,save);$('list').append(a)
  });
- if(!rows.length)$('list').append(el('div','empty',view==='saved'&&!q&&cat===-1?'点击报道右侧的书签即可收藏':'没有匹配的报道，试试其他筛选条件。'));
+ if(!rows.length)$('list').append(el('div','empty',view==='saved'&&!q&&cat===-1?'点击报道右侧的书签即可收藏到本地浏览器':'没有匹配的报道，试试其他筛选条件。'));
  $('more').hidden=limit>=rows.length;sourcePanel()
 }
 $('more').onclick=()=>{limit+=12;render()};
@@ -75,8 +153,8 @@ $('nav').onclick=e=>{if(e.target.dataset.view){view=e.target.dataset.view;cat=-1
 $('searchOpen').onclick=()=>{$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
 $('search').oninput=()=>{limit=12;render()};$('cancel').onclick=()=>{$('searchBox').hidden=true;$('search').value='';render()};
 document.addEventListener('keydown',e=>{if($('detail').open)return;if(e.key==='/'&&e.target!==$('search')){e.preventDefault();$('searchOpen').click()}if(e.key==='Escape')$('cancel').click()});
-async function share(url){try{await navigator.clipboard.writeText(url);toast('已复制链接')}catch{window.prompt('复制链接',url)}}
-$('share').onclick=()=>share(location.protocol==='file:'?'https://haloerkay.github.io/personal_analysis/':location.href);
+async function share(text,okMsg='已复制链接'){try{await navigator.clipboard.writeText(text);toast(okMsg)}catch{window.prompt('复制内容',text)}}
+$('share').onclick=()=>share(location.protocol==='file:'?'https://haloerkay.github.io/personal_analysis/':location.href,'已复制页面链接');
 render();
 function wave(){
  const c=$('mesh'),w=c.offsetWidth,h=c.offsetHeight,p=Math.min(devicePixelRatio,2.5);c.width=w*p;c.height=h*p;

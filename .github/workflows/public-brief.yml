@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       send_feishu:
-        description: Send the public digest to the configured Feishu group
+        description: Send the all-Chinese AI brief to the configured Feishu group
         type: boolean
         default: false
   schedule:
@@ -30,7 +30,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: python3 scripts/build_public.py
+      - name: Build Chinese brief & run optional AI analysis
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+        run: python3 scripts/build_public.py
       - run: node --check web/pulse.js && python3 scripts/test_public.py
       - uses: actions/upload-pages-artifact@v4
         with:
