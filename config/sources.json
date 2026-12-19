@@ -4,8 +4,8 @@
   "user_agent": "personal-analysis-bot/0.1 (public-research-digest; contact: maintainer@example.com)",
   "notes": "All enabled feeds returned HTTP 200 during live verification on 2026-12-19. Cloud runner reachability may differ from local networks.",
   "sources": [
-    { "id": "techmeme", "name": "Techmeme", "url": "https://www.techmeme.com/feed.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
-    { "id": "hackernews", "name": "Hacker News (150+ pts)", "url": "https://hnrss.org/frontpage?points=150", "tier": 2, "category": "discovery", "format": "rss", "enabled": true },
+    { "id": "techmeme", "name": "Techmeme", "url": "https://www.techmeme.com/feed.xml", "tier": 1, "category": "ai_tech", "format": "rss", "is_aggregator": true, "enabled": true },
+    { "id": "hackernews", "name": "Hacker News (150+ pts)", "url": "https://hnrss.org/frontpage?points=150", "tier": 2, "category": "discovery", "format": "rss", "is_aggregator": true, "enabled": true },
     { "id": "openai_news", "name": "OpenAI News", "url": "https://openai.com/news/rss.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
     { "id": "deepmind_blog", "name": "Google DeepMind Blog", "url": "https://deepmind.google/blog/rss.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },
     { "id": "hf_blog", "name": "Hugging Face Blog", "url": "https://huggingface.co/blog/feed.xml", "tier": 1, "category": "ai_tech", "format": "rss", "enabled": true },

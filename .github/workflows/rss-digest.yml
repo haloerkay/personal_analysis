@@ -8,7 +8,7 @@ on:
         required: false
         default: "techmeme,openai_news,deepmind_blog,nvidia_news,sec_ant"
       limit_per_source:
-        description: "Max items per feed"
+        description: "Max items per feed (integer 1-50)"
         required: false
         default: "5"
 
@@ -28,10 +28,17 @@ jobs:
           python-version: "3.12"
 
       - name: Fetch public RSS digest (ephemeral, no cross-run dedup)
+        env:
+          ONLY_SOURCES: ${{ inputs.only_sources }}
+          LIMIT_PER_SOURCE: ${{ inputs.limit_per_source }}
         run: |
+          if ! [[ "$LIMIT_PER_SOURCE" =~ ^[0-9]+$ ]] || [ "$LIMIT_PER_SOURCE" -lt 1 ] || [ "$LIMIT_PER_SOURCE" -gt 50 ]; then
+            echo "ERROR: limit_per_source must be an integer between 1 and 50." >&2
+            exit 2
+          fi
           python scripts/fetch_digest.py \
-            --only "${{ inputs.only_sources }}" \
-            --limit-per-source "${{ inputs.limit_per_source }}" \
+            --only "$ONLY_SOURCES" \
+            --limit-per-source "$LIMIT_PER_SOURCE" \
             --ephemeral \
             --out reports/live/github-digest.md \
             --json-out reports/live/github-digest.json

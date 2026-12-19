@@ -18,6 +18,8 @@ from typing import Iterable
 
 CST = timezone(timedelta(hours=8))
 ATOM_NS = "{http://www.w3.org/2005/Atom}"
+RDF_NS = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+RSS1_NS = "{http://purl.org/rss/1.0/}"
 CONTENT_NS = "{http://purl.org/rss/1.0/modules/content/}"
 DC_NS = "{http://purl.org/dc/elements/1.1/}"
 
@@ -28,12 +30,14 @@ class FeedItem:
     source_name: str
     tier: int
     category: str
+    is_aggregator: bool
     item_key: str
     title: str
     link: str
     published_raw: str
     published_cst: str
-    summary: str
+    summary_display: str
+    summary_full: str
     content_hash: str
 
 
@@ -107,6 +111,57 @@ def _text(elem: ET.Element | None) -> str:
     return "".join(elem.itertext()).strip()
 
 
+def _local_tag(tag: str) -> str:
+    if "}" in tag:
+        return tag.split("}", 1)[1].lower()
+    return tag.lower()
+
+
+def _extract_rss_items(
+    nodes: list[ET.Element],
+    source_id: str,
+    source_name: str,
+    tier: int,
+    category: str,
+    is_aggregator: bool,
+    limit: int,
+) -> list[FeedItem]:
+    items: list[FeedItem] = []
+    for node in nodes[:limit]:
+        title = strip_html(_text(node.find("title")) or _text(node.find(f"{RSS1_NS}title")))
+        link = normalize_url(_text(node.find("link")) or _text(node.find(f"{RSS1_NS}link")))
+        guid = _text(node.find("guid"))
+        pub_raw = _text(node.find("pubDate")) or _text(node.find(f"{DC_NS}date"))
+        desc_full = strip_html(
+            _text(node.find("description"))
+            or _text(node.find(f"{RSS1_NS}description"))
+            or _text(node.find(f"{CONTENT_NS}encoded"))
+        )
+        desc_display = desc_full[:400]
+        key_basis = guid or link or f"{source_id}:{title}"
+        item_key = f"{source_id}::{key_basis}"
+        # Hash full title + full summary only (exclude published timestamp to avoid false content-change alerts).
+        content_hash = sha256_text(f"{title}\n{desc_full}")
+        items.append(
+            FeedItem(
+                source_id=source_id,
+                source_name=source_name,
+                tier=tier,
+                category=category,
+                is_aggregator=is_aggregator,
+                item_key=item_key,
+                title=title or "(no title)",
+                link=link,
+                published_raw=pub_raw,
+                published_cst=format_timestamp_cst(pub_raw),
+                summary_display=desc_display,
+                summary_full=desc_full,
+                content_hash=content_hash,
+            )
+        )
+    return items
+
+
 def parse_feed_xml(
     raw_bytes: bytes,
     source_id: str,
@@ -114,84 +169,93 @@ def parse_feed_xml(
     tier: int,
     category: str,
     limit: int = 20,
+    is_aggregator: bool = False,
 ) -> list[FeedItem]:
-    root = ET.fromstring(raw_bytes)
-    items: list[FeedItem] = []
+    """Parse strictly validated RSS 2.0, RSS 1.0 (RDF), or Atom 1.0 feeds.
 
-    # RSS 2.0 / RSS 1.0 channel items
-    rss_items = root.findall(".//item")
-    if rss_items:
-        for node in rss_items[:limit]:
-            title = strip_html(_text(node.find("title")))
-            link = normalize_url(_text(node.find("link")))
-            guid = _text(node.find("guid"))
-            pub_raw = _text(node.find("pubDate")) or _text(node.find(f"{DC_NS}date"))
-            desc = strip_html(
-                _text(node.find("description")) or _text(node.find(f"{CONTENT_NS}encoded"))
-            )[:400]
-            key_basis = guid or link or f"{source_id}:{title}"
+    Raises ValueError for HTML error pages or unsupported XML root structures.
+    Returns [] only for a structurally valid feed that currently contains zero entries.
+    """
+    try:
+        root = ET.fromstring(raw_bytes)
+    except ET.ParseError as exc:
+        raise ValueError(f"Malformed XML feed: {exc}") from exc
+
+    root_local = _local_tag(root.tag)
+
+    # RSS 2.0: <rss><channel>...</channel></rss>
+    if root_local == "rss":
+        channel = root.find("channel")
+        if channel is None:
+            raise ValueError("Invalid RSS 2.0 feed: missing <channel> element")
+        rss_items = channel.findall("item")
+        return _extract_rss_items(rss_items, source_id, source_name, tier, category, is_aggregator, limit)
+
+    # RSS 1.0 (RDF): <rdf:RDF><channel>...</channel><item>...</item></rdf:RDF>
+    if root.tag == f"{RDF_NS}RDF" or root_local == "rdf":
+        channel = root.find(f"{RSS1_NS}channel")
+        if channel is None:
+            channel = root.find("channel")
+        if channel is None:
+            raise ValueError("Invalid RSS 1.0 (RDF) feed: missing <channel> element")
+        rdf_items = root.findall(f"{RSS1_NS}item") or root.findall("item")
+        return _extract_rss_items(rdf_items, source_id, source_name, tier, category, is_aggregator, limit)
+
+    # Atom 1.0: <feed xmlns="http://www.w3.org/2005/Atom">...</feed>
+    if root.tag == f"{ATOM_NS}feed" or root_local == "feed":
+        if root.tag not in {f"{ATOM_NS}feed", "feed"}:
+            raise ValueError(f"Unsupported feed namespace for <feed>: {root.tag}")
+        atom_entries = root.findall(f"{ATOM_NS}entry") or root.findall("entry")
+        items: list[FeedItem] = []
+        for node in atom_entries[:limit]:
+            title = strip_html(_text(node.find(f"{ATOM_NS}title")) or _text(node.find("title")))
+            entry_id = _text(node.find(f"{ATOM_NS}id")) or _text(node.find("id"))
+            pub_raw = (
+                _text(node.find(f"{ATOM_NS}updated"))
+                or _text(node.find(f"{ATOM_NS}published"))
+                or _text(node.find("updated"))
+                or _text(node.find("published"))
+            )
+            summary_full = strip_html(
+                _text(node.find(f"{ATOM_NS}summary"))
+                or _text(node.find(f"{ATOM_NS}content"))
+                or _text(node.find("summary"))
+                or _text(node.find("content"))
+            )
+            summary_display = summary_full[:400]
+            link = ""
+            for link_el in node.findall(f"{ATOM_NS}link") + node.findall("link"):
+                rel = link_el.attrib.get("rel", "alternate")
+                href = link_el.attrib.get("href", "").strip()
+                if href and rel == "alternate":
+                    link = normalize_url(href)
+                    break
+                if href and not link:
+                    link = normalize_url(href)
+            key_basis = entry_id or link or f"{source_id}:{title}"
             item_key = f"{source_id}::{key_basis}"
-            content_hash = sha256_text(f"{title}\n{pub_raw}\n{desc}")
+            # Hash full title + full summary only (exclude updated/published timestamp).
+            content_hash = sha256_text(f"{title}\n{summary_full}")
             items.append(
                 FeedItem(
                     source_id=source_id,
                     source_name=source_name,
                     tier=tier,
                     category=category,
+                    is_aggregator=is_aggregator,
                     item_key=item_key,
                     title=title or "(no title)",
                     link=link,
                     published_raw=pub_raw,
                     published_cst=format_timestamp_cst(pub_raw),
-                    summary=desc,
+                    summary_display=summary_display,
+                    summary_full=summary_full,
                     content_hash=content_hash,
                 )
             )
         return items
 
-    # Atom 1.0 entries
-    atom_entries = root.findall(f"{ATOM_NS}entry") or root.findall(".//entry")
-    for node in atom_entries[:limit]:
-        title = strip_html(_text(node.find(f"{ATOM_NS}title")) or _text(node.find("title")))
-        entry_id = _text(node.find(f"{ATOM_NS}id")) or _text(node.find("id"))
-        pub_raw = (
-            _text(node.find(f"{ATOM_NS}updated"))
-            or _text(node.find(f"{ATOM_NS}published"))
-            or _text(node.find("updated"))
-        )
-        summary = strip_html(
-            _text(node.find(f"{ATOM_NS}summary"))
-            or _text(node.find(f"{ATOM_NS}content"))
-            or _text(node.find("summary"))
-        )[:400]
-        link = ""
-        for link_el in node.findall(f"{ATOM_NS}link") + node.findall("link"):
-            rel = link_el.attrib.get("rel", "alternate")
-            href = link_el.attrib.get("href", "").strip()
-            if href and rel == "alternate":
-                link = normalize_url(href)
-                break
-            if href and not link:
-                link = normalize_url(href)
-        key_basis = entry_id or link or f"{source_id}:{title}"
-        item_key = f"{source_id}::{key_basis}"
-        content_hash = sha256_text(f"{title}\n{pub_raw}\n{summary}")
-        items.append(
-            FeedItem(
-                source_id=source_id,
-                source_name=source_name,
-                tier=tier,
-                category=category,
-                item_key=item_key,
-                title=title or "(no title)",
-                link=link,
-                published_raw=pub_raw,
-                published_cst=format_timestamp_cst(pub_raw),
-                summary=summary,
-                content_hash=content_hash,
-            )
-        )
-    return items
+    raise ValueError(f"Unsupported feed root element <{root.tag}>; expected RSS <rss>/<channel>, RDF, or Atom <feed>")
 
 
 def init_state_db(db_path: Path) -> sqlite3.Connection:
@@ -219,9 +283,10 @@ def init_state_db(db_path: Path) -> sqlite3.Connection:
 
 def classify_and_upsert(
     conn: sqlite3.Connection, items: Iterable[FeedItem], now_iso: str
-) -> tuple[list[dict], list[dict], int]:
-    """Return (corrections, new_items, unchanged_count)."""
-    corrections: list[dict] = []
+) -> tuple[list[dict], list[dict], list[dict], int]:
+    """Return (content_changes, timestamp_changes, new_items, unchanged_count)."""
+    content_changes: list[dict] = []
+    timestamp_changes: list[dict] = []
     new_items: list[dict] = []
     unchanged = 0
 
@@ -244,49 +309,63 @@ def classify_and_upsert(
                     item.title,
                     item.link,
                     item.published_raw,
-                    item.summary,
+                    item.summary_display,
                     item.content_hash,
                     now_iso,
                     now_iso,
                 ),
             )
             new_items.append({"status": "NEW", "item": item})
+            continue
+
+        prev_title, prev_summary, prev_pub, prev_hash, rev_count = row
+        if prev_hash != item.content_hash:
+            conn.execute(
+                """
+                UPDATE seen_items
+                SET title = ?, link = ?, published_raw = ?, summary = ?,
+                    content_hash = ?, last_seen_at = ?, revision_count = ?
+                WHERE item_key = ?
+                """,
+                (
+                    item.title,
+                    item.link,
+                    item.published_raw,
+                    item.summary_display,
+                    item.content_hash,
+                    now_iso,
+                    rev_count + 1,
+                    item.item_key,
+                ),
+            )
+            content_changes.append(
+                {
+                    "status": "CONTENT_CHANGED",
+                    "item": item,
+                    "previous_title": prev_title,
+                    "previous_published": prev_pub,
+                    "previous_summary": prev_summary,
+                    "revision_number": rev_count + 1,
+                }
+            )
+        elif prev_pub != item.published_raw:
+            conn.execute(
+                "UPDATE seen_items SET published_raw = ?, last_seen_at = ? WHERE item_key = ?",
+                (item.published_raw, now_iso, item.item_key),
+            )
+            timestamp_changes.append(
+                {
+                    "status": "TIMESTAMP_CHANGED",
+                    "item": item,
+                    "previous_published": prev_pub,
+                }
+            )
         else:
-            prev_title, prev_summary, prev_pub, prev_hash, rev_count = row
-            if prev_hash == item.content_hash:
-                conn.execute(
-                    "UPDATE seen_items SET last_seen_at = ? WHERE item_key = ?",
-                    (now_iso, item.item_key),
-                )
-                unchanged += 1
-            else:
-                conn.execute(
-                    """
-                    UPDATE seen_items
-                    SET title = ?, link = ?, published_raw = ?, summary = ?,
-                        content_hash = ?, last_seen_at = ?, revision_count = ?
-                    WHERE item_key = ?
-                    """,
-                    (
-                        item.title,
-                        item.link,
-                        item.published_raw,
-                        item.summary,
-                        item.content_hash,
-                        now_iso,
-                        rev_count + 1,
-                        item.item_key,
-                    ),
-                )
-                corrections.append(
-                    {
-                        "status": "CORRECTION",
-                        "item": item,
-                        "previous_title": prev_title,
-                        "previous_published": prev_pub,
-                        "previous_summary": prev_summary,
-                        "revision_number": rev_count + 1,
-                    }
-                )
+            conn.execute(
+                "UPDATE seen_items SET last_seen_at = ? WHERE item_key = ?",
+                (now_iso, item.item_key),
+            )
+            unchanged += 1
+
     conn.commit()
-    return corrections, new_items, unchanged
+    return content_changes, timestamp_changes, new_items, unchanged

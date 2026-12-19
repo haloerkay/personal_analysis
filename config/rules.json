@@ -7,8 +7,10 @@
   },
   "dedup": {
     "primary_key": "normalized_url_or_guid",
-    "revision_key": "sha256(title + published + summary)",
-    "revision_behavior": "emit_as_correction_first",
+    "revision_key": "sha256(title + full_summary_excluding_timestamp)",
+    "revision_behavior": "emit_content_changed_pending_verification_first",
+    "timestamp_only_change_behavior": "list_separately_without_content_change_label",
+    "aggregator_link_policy": "label_as_source_link_never_official_primary_proof",
     "cross_run_persistence": {
       "local_cli": "sqlite_state_file",
       "github_actions_ephemeral_runner": "none_without_external_store",

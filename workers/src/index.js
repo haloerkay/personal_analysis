@@ -2,9 +2,29 @@
  * Phase 2 minimal Cloudflare Worker skeleton (NOT deployed by default).
  * Constraints:
  * - Free tier CPU limit is 10ms per invocation; keep work strictly lightweight.
+ * - Validate OKX payload.code === "0" AND Array.isArray(payload.data) before recording health success.
  * - Never treat empty OKX responses, hidden fields, or errors as "position closed".
  * - Skip OKX polling entirely unless a verified OKX_UNIQUE_CODE secret is supplied.
  */
+
+export function evaluateOkxPayload(payload) {
+  if (!payload || typeof payload !== "object") {
+    return { ok: false, status: "invalid_payload", detail: "payload_not_object", rows: null };
+  }
+  if (payload.code !== "0") {
+    const code = payload.code === undefined ? "missing" : String(payload.code);
+    const msg = typeof payload.msg === "string" ? payload.msg : "";
+    return { ok: false, status: "api_error", detail: `okx_code=${code}${msg ? ` msg=${msg}` : ""}`, rows: null };
+  }
+  if (!Array.isArray(payload.data)) {
+    return { ok: false, status: "invalid_data", detail: "payload_data_not_array", rows: null };
+  }
+  if (payload.data.length === 0) {
+    // CRITICAL: empty rows MUST be treated as uncertain, NEVER as "all closed".
+    return { ok: true, status: "empty_uncertain", detail: "empty_rows_status_uncertain", rows: payload.data };
+  }
+  return { ok: true, status: "ok", detail: `rows=${payload.data.length}`, rows: payload.data };
+}
 
 export default {
   async scheduled(event, env, ctx) {
@@ -42,22 +62,11 @@ async function runCycle(env) {
         return;
       }
       const payload = await resp.json();
-      const rows = Array.isArray(payload?.data) ? payload.data : null;
+      const verdict = evaluateOkxPayload(payload);
+      await recordHealth(env, "okx_public_subpositions", verdict.ok, verdict.detail, now);
 
-      if (!rows || rows.length === 0) {
-        // CRITICAL: empty or missing rows MUST be treated as uncertain, NEVER as "all closed".
-        await recordHealth(
-          env,
-          "okx_public_subpositions",
-          true,
-          "empty_or_missing_rows_status_uncertain",
-          now
-        );
-      } else {
-        await recordHealth(env, "okx_public_subpositions", true, `rows=${rows.length}`, now);
-        if (!dryRun && env.NOTIFY_WEBHOOK_URL) {
-          // Implement diff comparison against previous D1 snapshot before notifying.
-        }
+      if (verdict.ok && verdict.status === "ok" && !dryRun && env.NOTIFY_WEBHOOK_URL) {
+        // Implement diff comparison against previous D1 snapshot before notifying.
       }
     } catch (err) {
       await recordHealth(env, "okx_public_subpositions", false, String(err), now);

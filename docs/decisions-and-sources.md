@@ -29,5 +29,5 @@
 ## 三、三态验证清单
 
 - **已实测**：见 README「已实测」及 `config/sources.json`（含被排除的 4 个 401/403/404 链接）。
-- **待用户账户验证**：ChatGPT/Gemini 实际定时入口与手机锁屏推送、AI Studio Billing 实际额度、行情 App 盘前盘后范围、本地私有核实的交易员身份（如有）。
+- **待验证 / 未实测**：**手机锁屏通知**、**ChatGPT/Gemini 定时任务实际触发**、**云端 RSS 手动工作流（`rss-digest.yml`）**、AI Studio Billing 实际额度、行情 App 盘前盘后范围、本地私有核实的交易员身份（如有）。
 - **尚未部署**：`workers/` 骨架、飞书/Telegram/Bark 自动推送、自动调用 Gemini API、Obsidian Private 仓库同步。
