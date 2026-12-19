@@ -1,0 +1,15 @@
+# Copy to wrangler.toml (keep wrangler.toml local if customizing) and set secret via:
+#   npx wrangler secret put GH_DISPATCH_TOKEN
+name = "pulse-cron-dispatcher"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+GITHUB_REPO = "haloerkay/personal_analysis"
+GITHUB_REF = "main"
+
+[triggers]
+# 0 * * * *     -> Hourly market snapshot (0 AI tokens)
+# 20 23 * * *   -> Daily morning brief + Feishu push (07:20 CST, finishes ~07:30 CST)
+# 50 11 * * *   -> Daily evening brief + Feishu push (19:50 CST, finishes ~20:00 CST)
+crons = ["0 * * * *", "20 23 * * *", "50 11 * * *"]

@@ -65,7 +65,8 @@ h1{font-size:clamp(30px,4vw,44px);font-weight:680;letter-spacing:-.5px;line-heig
 .tick .up{color:#059669}:root.dark .tick .up{color:#4ade80}
 .tick .dn{color:#dc2626}:root.dark .tick .dn{color:#f87171}
 .tick .flat{color:var(--soft)}
-.market-note{margin-top:8px;font-size:11px;color:var(--soft)}
+.market-note{margin-top:8px;font-size:11px;color:var(--soft);line-height:1.7}
+.stale-warn{display:inline-block;padding:1px 7px;border-radius:6px;background:var(--warn-bg);color:var(--warn-fg);font-weight:600}
 
 .body{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:26px}
 .body>section{min-width:0}

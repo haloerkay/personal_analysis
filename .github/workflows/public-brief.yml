@@ -6,9 +6,15 @@ on:
         description: Send the all-Chinese AI brief to the configured Feishu group
         type: boolean
         default: false
+      skip_if_pushed_recently:
+        description: Skip Feishu push if another scheduled/external run already pushed within 3h
+        type: boolean
+        default: false
   schedule:
-    - cron: '30 23 * * *'
-    - cron: '0 12 * * *'
+    # Off-peak CST 07:23 / 19:53 (UTC 23:23 / 11:53) avoids top-of-hour congestion
+    # and starts slightly early so AI analysis finishes closer to 07:30 / 20:00 CST.
+    - cron: '23 23 * * *'
+    - cron: '53 11 * * *'
 permissions:
   contents: read
 concurrency:
@@ -101,9 +107,39 @@ jobs:
       - name: Publish website
         id: pages
         uses: actions/deploy-pages@v4
-      - name: Feishu (only with configured secret)
+      - name: Feishu (only with configured secret, deduped across backup/external crons)
         if: github.event_name == 'schedule' || inputs.send_feishu
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
           FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
-        run: python3 scripts/feishu_digest.py --send
+          DEDUP_PUSH: ${{ github.event_name == 'schedule' || inputs.skip_if_pushed_recently }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          STAMP_FILE="/tmp/pulse-data/last-feishu-push.txt"
+          NOW_TS="$(date +%s)"
+          if [ "${DEDUP_PUSH}" = "true" ] && [ -f "${STAMP_FILE}" ]; then
+            LAST_TS="$(tr -dc '0-9' < "${STAMP_FILE}" || true)"
+            if [ -n "${LAST_TS}" ] && [ $((NOW_TS - LAST_TS)) -lt 10800 ]; then
+              echo "Skipping duplicate Feishu push (last sent $((NOW_TS - LAST_TS))s ago)."
+              exit 0
+            fi
+          fi
+          python3 scripts/feishu_digest.py --send
+          if [ -n "${FEISHU_WEBHOOK:-}" ] && [ -d /tmp/pulse-data/.git ]; then
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            printf '%s\n' "${NOW_TS}" > "${STAMP_FILE}"
+            git -C /tmp/pulse-data add last-feishu-push.txt
+            if ! git -C /tmp/pulse-data diff --cached --quiet; then
+              git -C /tmp/pulse-data commit -m "chore(feishu): record last push timestamp"
+              for attempt in 1 2 3; do
+                if git -C /tmp/pulse-data push -u origin pulse-data; then
+                  exit 0
+                fi
+                git -C /tmp/pulse-data pull --rebase -X ours origin pulse-data || { git -C /tmp/pulse-data rebase --abort || true; }
+                sleep 3
+              done
+              echo "WARNING: Could not push last-feishu-push.txt after 3 attempts." >&2
+            fi
+          fi

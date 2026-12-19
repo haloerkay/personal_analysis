@@ -42,7 +42,7 @@ let view='picks',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=fals
 let dateMode='day',selectedDate=todayCST,loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
 let calOpen=false,calYear=Number(todayCST.slice(0,4)),calMonth=Number(todayCST.slice(5,7));
 let hotWindow='24h',hotSort='combo',showUnheated=false;
-let liveMarket=d.market||null;
+let liveMarket=d.market||null,lastMarketFetchAt=0;
 const sources=new Map(d.sources.map(s=>[s.id,s.name]));
 
 try{saved=JSON.parse(localStorage.pulseStories||'[]');document.documentElement.classList.toggle('dark',localStorage.pulseTheme==='dark')}catch{}
@@ -76,6 +76,24 @@ function getArchiveCountMap(){
  return map;
 }
 
+function parseMarketAgeMinutes(updatedStr){
+ if(!updatedStr||!/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(updatedStr))return null;
+ const iso=updatedStr.slice(0,16).replace(' ','T')+':00+08:00';
+ const ms=Date.parse(iso);
+ if(Number.isNaN(ms))return null;
+ return Math.max(0,Math.floor((Date.now()-ms)/60000));
+}
+function updateMarketNote(){
+ const m=liveMarket;if(!m)return;
+ const note=$('marketNote');note.replaceChildren();
+ const ageMin=parseMarketAgeMinutes(m.updated);
+ const base=(m.updated?'快照时间：'+m.updated+' 北京时间 · ':'')+(m.note||'')+' 页面可见时每 10 分钟自动检测更新。';
+ note.append(base);
+ if(ageMin!==null&&ageMin>=95){
+  const hrs=(ageMin/60).toFixed(1);
+  note.append(' ',el('span','stale-warn',`快照已滞后约 ${hrs} 小时（可能因定时调度延迟），可点右上「刷新行情」或查看 Actions`));
+ }
+}
 function renderMarket(){
  const m=liveMarket;if(!m||!((m.items&&m.items.length)||m.fear_greed))return;
  $('marketPanel').hidden=false;
@@ -101,30 +119,39 @@ function renderMarket(){
   card.title='Alternative.me · '+(f.time||'');
   $('marketStrip').append(card);
  }
- $('marketNote').textContent=(m.updated?'快照时间：'+m.updated+' 北京时间 · ':'')+(m.note||'');
+ updateMarketNote();
 }
 
 async function refreshHourlyMarket(manual=false){
  if(!isRemote){if(manual)toast('本地预览模式使用内置快照');return}
+ lastMarketFetchAt=Date.now();
  try{
-  const bust=Math.floor(Date.now()/60000);
+  const bust=manual?Date.now():Math.floor(Date.now()/60000);
   const resp=await fetch(`${RAW_BASE}/market.json?t=${bust}`,{cache:'no-store'});
   if(!resp.ok)throw new Error('HTTP '+resp.status);
   const remote=await resp.json();
   if(remote&&((remote.items&&remote.items.length)||remote.fear_greed)){
-   if(!liveMarket||!liveMarket.updated||remote.updated>=liveMarket.updated){
+   if(!liveMarket||!liveMarket.updated||remote.updated>liveMarket.updated){
     liveMarket=remote;renderMarket();
     if(manual)toast('已刷新至 '+remote.updated+' 快照');
-   }else if(manual){
-    toast('当前已是最新快照（'+liveMarket.updated+'）');
+   }else{
+    updateMarketNote();
+    if(manual)toast('当前已是最新快照（'+liveMarket.updated+'）');
    }
   }
  }catch{
+  updateMarketNote();
   if(manual)toast('暂未获取到最新小时快照，继续显示内置数据');
  }
 }
 $('marketRefresh').onclick=()=>refreshHourlyMarket(true);
 renderMarket();
+if(isRemote){
+ setInterval(()=>{if(document.visibilityState==='visible')refreshHourlyMarket(false)},10*60*1000);
+ document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&Date.now()-lastMarketFetchAt>5*60*1000)refreshHourlyMarket(false);
+ });
+}
 
 async function loadArchiveIndex(){
  if(!isRemote)return;

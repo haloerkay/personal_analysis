@@ -3,7 +3,9 @@ name: Hourly market snapshot
 on:
   workflow_dispatch:
   schedule:
-    - cron: '15 * * * *'
+    # Off-peak minute avoids GitHub Actions :00/:15/:30/:45 queue congestion.
+    # For exact-minute reliability, also see docs/cron-setup.md (external workflow_dispatch trigger).
+    - cron: '7 * * * *'
 
 permissions:
   contents: write

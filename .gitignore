@@ -23,6 +23,7 @@ config/private*.json
 reports/live/
 reports/*.tmp
 .wrangler/
+wrangler.toml
 node_modules/
 
 # OS / Editor
