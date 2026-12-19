@@ -60,16 +60,32 @@ def build_card_payload(data: dict) -> dict:
     if market.get("fear_greed"):
         fg = market["fear_greed"]
         m_parts.append(f"恐慌贪婪 {fg['value']}（{fg['label']}）")
+    liq = market.get("liquidity") or {}
+    if liq.get("stablecoin_total_b"):
+        m_parts.append(f"稳定币 ${liq['stablecoin_total_b']}B")
+    btc_fr = next((x for x in (liq.get("okx_funding") or []) if x.get("symbol") == "BTC"), None)
+    if btc_fr is not None:
+        m_parts.append(f"BTC费率 {btc_fr['funding_pct']:+.4f}%")
     if m_parts:
         elements.append(
             {
                 "tag": "div",
-                "text": {"tag": "lark_md", "content": "**市场快照（延迟参考）**：" + " · ".join(m_parts)},
+                "text": {"tag": "lark_md", "content": "**市场与资金快照（延迟参考）**：" + " · ".join(m_parts)},
             }
         )
+    ov = data.get("overview")
+    if isinstance(ov, dict) and ov.get("headline") and ov.get("bullets"):
+        ov_lines = [f"**今日主线总览**：{_clean_md(ov['headline'], 60)}"]
+        for b in ov["bullets"][:4]:
+            ov_lines.append("• " + _clean_md(b, 110))
+        if ov.get("try_it"):
+            ov_lines.append("• **值得亲测**：" + _clean_md(ov["try_it"], 100))
+        elements.append({"tag": "hr"})
+        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(ov_lines)}})
     elements.append({"tag": "hr"})
 
-    for i, key in enumerate(data["picks"], 1):
+    card_picks = list(data["picks"][:5])
+    for i, key in enumerate(card_picks, 1):
         row = lookup[key]
         src_name = names.get(row["source"], row["source"])
         cat_name = cats[row["category"]]
@@ -106,7 +122,7 @@ def build_card_payload(data: dict) -> dict:
             )
 
         elements.append({"tag": "div", "text": {"tag": "lark_md", "content": md}})
-        if i < len(data["picks"]):
+        if i < len(card_picks):
             elements.append({"tag": "hr"})
 
     elements.append(

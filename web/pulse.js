@@ -15,7 +15,7 @@ function icon(target,k,filled=false){
   cal:'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'
  };
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
- svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width',['share','arrow','cal'].includes(k)?15:20);svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width',['share','arrow','cal'].includes(k)?15:19);svg.setAttribute('aria-hidden','true');
  path.setAttribute('d',paths[k]);path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('fill',filled?'currentColor':'none');
  path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');svg.append(path);target.prepend(svg)
 }
@@ -23,8 +23,7 @@ function icon(target,k,filled=false){
 function getTodayCST(){
  try{
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
-  const y=parts.find(p=>p.type==='year').value,m=parts.find(p=>p.type==='month').value,day=parts.find(p=>p.type==='day').value;
-  return `${y}-${m}-${day}`;
+  return `${parts.find(p=>p.type==='year').value}-${parts.find(p=>p.type==='month').value}-${parts.find(p=>p.type==='day').value}`;
  }catch{return d.generated.slice(0,10)}
 }
 function shiftDate(dayStr,delta){
@@ -38,18 +37,31 @@ function weekdayLabel(dayStr){
 }
 
 const todayCST=getTodayCST();
-let view='picks',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],timer;
-let dateMode='day',selectedDate=todayCST,loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
+// 3 mutually exclusive main views: brief | hot | feed (+ right-bar saved library)
+let view='brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
+let dateMode='day',selectedDate=todayCST,feedSort='time',onlyUnread=false;
+let loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
 let calOpen=false,calYear=Number(todayCST.slice(0,4)),calMonth=Number(todayCST.slice(5,7));
 let hotWindow='24h',hotSort='combo',showUnheated=false;
 let liveMarket=d.market||null,lastMarketFetchAt=0;
 const sources=new Map(d.sources.map(s=>[s.id,s.name]));
 
-try{saved=JSON.parse(localStorage.pulseStories||'[]');document.documentElement.classList.toggle('dark',localStorage.pulseTheme==='dark')}catch{}
+try{
+ saved=JSON.parse(localStorage.pulseStories||'[]');
+ readIds=new Set(JSON.parse(localStorage.pulseRead||'[]'));
+ document.documentElement.classList.toggle('dark',localStorage.pulseTheme==='dark');
+}catch{}
+function persistRead(){try{localStorage.pulseRead=JSON.stringify([...readIds].slice(-500))}catch{}}
+function markRead(id){if(!readIds.has(id)){readIds.add(id);persistRead()}}
+
+function updateSavedBadge(){
+ const b=$('savedBadge');b.textContent=String(saved.length);b.hidden=saved.length===0;
+ $('savedBtn').classList.toggle('active',view==='saved');
+}
 function toast(t){$('toast').hidden=false;$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2400)}
 function theme(){$('theme').replaceChildren();icon($('theme'),document.documentElement.classList.contains('dark')?'sun':'moon')}
 $('theme').onclick=()=>{document.documentElement.classList.toggle('dark');theme();try{localStorage.pulseTheme=document.documentElement.classList.contains('dark')?'dark':'light'}catch{}};
-theme();icon($('searchOpen'),'search');icon($('share'),'share');icon($('calIcon'),'cal');
+theme();icon($('searchOpen'),'search');icon($('share'),'share');icon($('calIcon'),'cal');icon($('savedBtn'),'save');updateSavedBadge();
 
 $('date').textContent=todayCST.replaceAll('-',' / ')+'   ·   星期'+'日一二三四五六'[new Date(todayCST+'T00:00:00Z').getUTCDay()];
 $('stamp').textContent='北京时间 '+d.generated.slice(11,16)+' 更新';
@@ -58,7 +70,7 @@ const aiCount=d.stories.filter(s=>s.analysis).length;
 $('counts').textContent=ok+' 个信源 · 近7日 '+d.stories.length+' 篇 · '+aiCount+' 篇含 AI 分析';
 $('health').textContent=ok+' / '+d.sources.length+' 采集成功';
 
-// Seed local day buckets from current 7-day feed.js so switching recent dates is instant.
+// Seed day buckets from bundled 7-day feed.js
 const localDayBuckets=new Map();
 for(const s of d.stories){
  const day=s.time.slice(0,10);
@@ -76,33 +88,37 @@ function getArchiveCountMap(){
  return map;
 }
 
+function marketBySymbol(){
+ const map=new Map();
+ for(const it of ((liveMarket&&liveMarket.items)||[]))map.set(it.symbol,it);
+ return map;
+}
+function tickerDisplayName(sym){
+ return {'BTC-USD':'BTC','ETH-USD':'ETH','SOL-USD':'SOL','^NDX':'纳指','^GSPC':'标普','000300':'沪深300','399006':'创业板','000688':'科创50','HSTECH':'恒科'}[sym]||sym;
+}
+
 function parseMarketAgeMinutes(updatedStr){
  if(!updatedStr||!/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(updatedStr))return null;
- const iso=updatedStr.slice(0,16).replace(' ','T')+':00+08:00';
- const ms=Date.parse(iso);
- if(Number.isNaN(ms))return null;
- return Math.max(0,Math.floor((Date.now()-ms)/60000));
+ const ms=Date.parse(updatedStr.slice(0,16).replace(' ','T')+':00+08:00');
+ return Number.isNaN(ms)?null:Math.max(0,Math.floor((Date.now()-ms)/60000));
 }
 function updateMarketNote(){
  const m=liveMarket;if(!m)return;
  const note=$('marketNote');note.replaceChildren();
  const ageMin=parseMarketAgeMinutes(m.updated);
- const base=(m.updated?'快照时间：'+m.updated+' 北京时间 · ':'')+(m.note||'')+' 页面可见时每 10 分钟自动检测更新。';
- note.append(base);
+ note.append((m.updated?'快照时间：'+m.updated+' 北京时间 · ':'')+(m.note||'')+' 页面可见时每 10 分钟自动检测更新。');
  if(ageMin!==null&&ageMin>=95){
-  const hrs=(ageMin/60).toFixed(1);
-  note.append(' ',el('span','stale-warn',`快照已滞后约 ${hrs} 小时（可能因定时调度延迟），可点右上「刷新行情」或查看 Actions`));
+  note.append(' ',el('span','stale-warn',`快照已滞后约 ${(ageMin/60).toFixed(1)} 小时（可能因定时调度延迟），可点右上「刷新行情」或检查 Actions`));
  }
 }
 function renderMarket(){
- const m=liveMarket;if(!m||!((m.items&&m.items.length)||m.fear_greed))return;
+ const m=liveMarket;if(!m||!((m.items&&m.items.length)||m.fear_greed||m.liquidity))return;
  $('marketPanel').hidden=false;
  const tabs=[['all','全部'],['us','美股与芯片'],['crypto','加密'],['cn_hk','A/港股']];
  $('marketTabs').replaceChildren();
  tabs.forEach(([k,label])=>{const b=el('button',mGroup===k?'on':'',label);b.type='button';b.onclick=()=>{mGroup=k;renderMarket()};$('marketTabs').append(b)});
  $('marketStrip').replaceChildren();
- const filtered=(m.items||[]).filter(it=>mGroup==='all'||it.group===mGroup);
- filtered.forEach(it=>{
+ (m.items||[]).filter(it=>mGroup==='all'||it.group===mGroup).forEach(it=>{
   const card=el('div','tick');
   const priceStr=Number(it.price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const pctVal=it.pct;
@@ -114,11 +130,31 @@ function renderMarket(){
  });
  if(m.fear_greed&&(mGroup==='all'||mGroup==='crypto')){
   const f=m.fear_greed,card=el('div','tick');
-  const cls=f.value<=25?'dn':f.value>=75?'up':'flat';
-  card.append(el('span','tl','加密恐慌贪婪'),el('span','tp',f.value+' / 100'),el('span','tc '+cls,f.label));
+  card.append(el('span','tl','加密恐慌贪婪'),el('span','tp',f.value+' / 100'),el('span','tc '+(f.value<=25?'dn':f.value>=75?'up':'flat'),f.label));
   card.title='Alternative.me · '+(f.time||'');
   $('marketStrip').append(card);
  }
+ const liq=m.liquidity;
+ const ls=$('liqStrip');ls.replaceChildren();
+ if(liq&&(mGroup==='all'||mGroup==='crypto')){
+  const pills=[];
+  if(liq.stablecoin_total_b){
+   const p=el('span','liq-pill');p.append('稳定币总市值 ',el('b','',`$${liq.stablecoin_total_b}B`));
+   if(liq.usdt_b&&liq.usdc_b)p.title=`USDT $${liq.usdt_b}B · USDC $${liq.usdc_b}B (DefiLlama)`;
+   pills.push(p);
+  }
+  if(liq.eth_tvl_b){const p=el('span','liq-pill');p.append('ETH TVL ',el('b','',`$${liq.eth_tvl_b}B`));pills.push(p)}
+  if(liq.sol_tvl_b){const p=el('span','liq-pill');p.append('SOL TVL ',el('b','',`$${liq.sol_tvl_b}B`));pills.push(p)}
+  for(const fr of (liq.okx_funding||[])){
+   const p=el('span','liq-pill');
+   const val=Number(fr.funding_pct);
+   const cls=val>0.02?'dn':val<-0.01?'up':'';
+   p.append(`${fr.symbol} 费率 `,el('b',cls,`${val>=0?'+':''}${val.toFixed(4)}%`));
+   if(fr.oi_usd_b)p.title=`OKX 永续持仓量 OI: $${fr.oi_usd_b}B`;
+   pills.push(p);
+  }
+  if(pills.length){ls.hidden=false;ls.append(el('span','liq-label','链上与资金面'),...pills)}else ls.hidden=true;
+ }else ls.hidden=true;
  updateMarketNote();
 }
 
@@ -130,9 +166,9 @@ async function refreshHourlyMarket(manual=false){
   const resp=await fetch(`${RAW_BASE}/market.json?t=${bust}`,{cache:'no-store'});
   if(!resp.ok)throw new Error('HTTP '+resp.status);
   const remote=await resp.json();
-  if(remote&&((remote.items&&remote.items.length)||remote.fear_greed)){
+  if(remote&&((remote.items&&remote.items.length)||remote.fear_greed||remote.liquidity)){
    if(!liveMarket||!liveMarket.updated||remote.updated>liveMarket.updated){
-    liveMarket=remote;renderMarket();
+    liveMarket=remote;renderMarket();render();
     if(manual)toast('已刷新至 '+remote.updated+' 快照');
    }else{
     updateMarketNote();
@@ -159,11 +195,7 @@ async function loadArchiveIndex(){
   const resp=await fetch(`${RAW_BASE}/archive/index.json?t=${Math.floor(Date.now()/300000)}`,{cache:'no-store'});
   if(!resp.ok)return;
   const idx=await resp.json();
-  if(idx&&Array.isArray(idx.dates)){
-   archiveIndex=idx.dates;
-   syncDateBar();
-   if(calOpen)renderCalendar();
-  }
+  if(idx&&Array.isArray(idx.dates)){archiveIndex=idx.dates;syncDateBar();if(calOpen)renderCalendar()}
  }catch{}
 }
 
@@ -172,61 +204,44 @@ async function selectSpecificDay(dayStr){
  if(dayStr>todayCST)dayStr=todayCST;
  dateMode='day';selectedDate=dayStr;limit=12;
  calYear=Number(dayStr.slice(0,4));calMonth=Number(dayStr.slice(5,7));
- closeCalendar();
- syncDateBar();
+ closeCalendar();syncDateBar();
  if(archiveCache.has(dayStr)||!isRemote){render();return}
- loadingArchive=true;$('dateStatus').textContent='正在加载 '+dayStr+' 归档…';render();
+ loadingArchive=true;$('dateStatus').textContent='加载 '+dayStr+'…';render();
  try{
   const resp=await fetch(`${RAW_BASE}/archive/${dayStr}.json?t=${Math.floor(Date.now()/300000)}`,{cache:'no-store'});
-  if(resp.ok){
-   const payload=await resp.json();
-   archiveCache.set(dayStr,Array.isArray(payload.stories)?payload.stories:[]);
-  }else{
-   archiveCache.set(dayStr,[]);
-  }
- }catch{
-  toast('加载历史归档失败，请稍后重试');
- }finally{
-  loadingArchive=false;render();
- }
+  if(resp.ok){const payload=await resp.json();archiveCache.set(dayStr,Array.isArray(payload.stories)?payload.stories:[])}
+  else archiveCache.set(dayStr,[]);
+ }catch{toast('加载历史归档失败，请稍后重试')}
+ finally{loadingArchive=false;render()}
 }
 
 function syncDateBar(){
  $('btnToday').classList.toggle('on',dateMode==='day'&&selectedDate===todayCST);
  $('btnWeek').classList.toggle('on',dateMode==='week');
+ $('feedSortTime').classList.toggle('on',feedSort==='time');
+ $('feedSortHot').classList.toggle('on',feedSort==='hot');
+ $('unreadToggle').classList.toggle('on',onlyUnread);
  $('prevDay').disabled=(dateMode==='week');
  $('nextDay').disabled=(dateMode==='week'||selectedDate>=todayCST);
- if(dateMode==='week'){
-  $('dateTriggerText').textContent='近 7 日汇总';
- }else{
+ if(dateMode==='week')$('dateTriggerText').textContent='近 7 日汇总';
+ else{
   const tag=selectedDate===todayCST?' · 今天':selectedDate===shiftDate(todayCST,-1)?' · 昨天':' · '+weekdayLabel(selectedDate);
   $('dateTriggerText').textContent=selectedDate+tag;
  }
 }
-
-function openCalendar(){
- calYear=Number(selectedDate.slice(0,4));calMonth=Number(selectedDate.slice(5,7));
- calOpen=true;$('calPopover').hidden=false;$('dateTrigger').setAttribute('aria-expanded','true');
- renderCalendar();
-}
-function closeCalendar(){
- calOpen=false;$('calPopover').hidden=true;$('dateTrigger').setAttribute('aria-expanded','false');
-}
-
+function openCalendar(){calYear=Number(selectedDate.slice(0,4));calMonth=Number(selectedDate.slice(5,7));calOpen=true;$('calPopover').hidden=false;$('dateTrigger').setAttribute('aria-expanded','true');renderCalendar()}
+function closeCalendar(){calOpen=false;$('calPopover').hidden=true;$('dateTrigger').setAttribute('aria-expanded','false')}
 function renderCalendar(){
  const pop=$('calPopover');pop.replaceChildren();
  const counts=getArchiveCountMap();
  const yearsSet=new Set([Number(todayCST.slice(0,4)),calYear]);
  for(const k of counts.keys())yearsSet.add(Number(k.slice(0,4)));
- // Allow browsing earlier years if the user ever wants to jump manually.
  const minKnown=Math.min(...yearsSet);
  for(let y=minKnown-1;y<=Number(todayCST.slice(0,4));y++)yearsSet.add(y);
  const years=[...yearsSet].sort((a,b)=>b-a);
 
  const head=el('div','cal-head');
- const prevM=el('button','cal-nav','‹');prevM.type='button';prevM.title='上个月';
- prevM.onclick=()=>{if(calMonth===1){calMonth=12;calYear-=1}else calMonth-=1;renderCalendar()};
-
+ const prevM=el('button','cal-nav','‹');prevM.type='button';prevM.onclick=()=>{if(calMonth===1){calMonth=12;calYear-=1}else calMonth-=1;renderCalendar()};
  const mid=el('div','cal-head-mid');
  const ySel=el('select');ySel.setAttribute('aria-label','选择年份');
  years.forEach(y=>{const o=el('option','',y+'年');o.value=String(y);o.selected=(y===calYear);ySel.append(o)});
@@ -235,18 +250,12 @@ function renderCalendar(){
  for(let m=1;m<=12;m++){const o=el('option','',m+'月');o.value=String(m);o.selected=(m===calMonth);mSel.append(o)}
  mSel.onchange=()=>{calMonth=Number(mSel.value);renderCalendar()};
  mid.append(ySel,mSel);
-
- const nextM=el('button','cal-nav','›');nextM.type='button';nextM.title='下个月';
- const atMaxMonth=(calYear===Number(todayCST.slice(0,4))&&calMonth>=Number(todayCST.slice(5,7)))||calYear>Number(todayCST.slice(0,4));
- nextM.disabled=atMaxMonth;
+ const nextM=el('button','cal-nav','›');nextM.type='button';
+ nextM.disabled=(calYear===Number(todayCST.slice(0,4))&&calMonth>=Number(todayCST.slice(5,7)))||calYear>Number(todayCST.slice(0,4));
  nextM.onclick=()=>{if(calMonth===12){calMonth=1;calYear+=1}else calMonth+=1;renderCalendar()};
- head.append(prevM,mid,nextM);
- pop.append(head);
+ head.append(prevM,mid,nextM);pop.append(head);
 
- const wds=el('div','cal-weekdays');
- ['一','二','三','四','五','六','日'].forEach(w=>wds.append(el('span','',w)));
- pop.append(wds);
-
+ const wds=el('div','cal-weekdays');['一','二','三','四','五','六','日'].forEach(w=>wds.append(el('span','',w)));pop.append(wds);
  const grid=el('div','cal-grid');
  const firstDay=new Date(Date.UTC(calYear,calMonth-1,1)).getUTCDay();
  const offset=(firstDay+6)%7;
@@ -265,15 +274,13 @@ function renderCalendar(){
   grid.append(btn);
  }
  pop.append(grid);
-
  const allDays=[...counts.keys()].sort();
  const foot=el('div','cal-foot');
  foot.append(el('span','',allDays.length?`已归档 ${allDays.length} 天 · 最早 ${allDays[0].slice(5)}`:'暂无历史归档'));
  const fbtns=el('div','cal-foot-btns');
  const bT=el('button','cal-link','今天');bT.type='button';bT.onclick=()=>selectSpecificDay(todayCST);
  const bW=el('button','cal-link alt','近 7 日');bW.type='button';bW.onclick=()=>{dateMode='week';limit=12;closeCalendar();syncDateBar();render()};
- fbtns.append(bT,bW);foot.append(fbtns);
- pop.append(foot);
+ fbtns.append(bT,bW);foot.append(fbtns);pop.append(foot);
 }
 
 $('dateTrigger').onclick=e=>{e.stopPropagation();calOpen?closeCalendar():openCalendar()};
@@ -281,38 +288,32 @@ $('prevDay').onclick=()=>{if(dateMode==='day')selectSpecificDay(shiftDate(select
 $('nextDay').onclick=()=>{if(dateMode==='day'&&selectedDate<todayCST)selectSpecificDay(shiftDate(selectedDate,1))};
 $('btnToday').onclick=()=>selectSpecificDay(todayCST);
 $('btnWeek').onclick=()=>{dateMode='week';limit=12;closeCalendar();syncDateBar();render()};
+$('feedSortTime').onclick=()=>{feedSort='time';limit=12;syncDateBar();render()};
+$('feedSortHot').onclick=()=>{feedSort='hot';limit=12;syncDateBar();render()};
+$('unreadToggle').onclick=()=>{onlyUnread=!onlyUnread;limit=12;syncDateBar();render()};
 document.addEventListener('click',e=>{if(calOpen&&!$('dateBar').contains(e.target))closeCalendar()});
 
-// Hot view controls
 $('hot24h').onclick=()=>{hotWindow='24h';limit=12;render()};
 $('hot7d').onclick=()=>{hotWindow='7d';limit=12;render()};
 $('sortCombo').onclick=()=>{hotSort='combo';limit=12;render()};
 $('sortDiscuss').onclick=()=>{hotSort='discuss';limit=12;render()};
 $('sortMulti').onclick=()=>{hotSort='multi';limit=12;render()};
 
-function hotScoreFor(s){
- const h=s.hot;if(!h)return 0;
- return hotWindow==='7d'?(h.score_7d??h.score??0):(h.score_24h??h.score??0);
-}
-function discussWeight(s){
- const h=s.hot;if(!h)return 0;
- return (h.hn_points||0)+(h.hn_comments||0)*2+(h.lb_points||0)*3+(h.lb_comments||0)*4;
-}
-function hasRealSignal(s){
- const h=s.hot;if(!h)return false;
- if(typeof h.has_signal==='boolean')return h.has_signal;
- return Boolean(h.hn_points||h.lb_points||(h.sources_count||1)>=2);
-}
+function hotScoreFor(s){const h=s.hot;if(!h)return 0;return hotWindow==='7d'?(h.score_7d??h.score??0):(h.score_24h??h.score??0)}
+function discussWeight(s){const h=s.hot;if(!h)return 0;return (h.hn_points||0)+(h.hn_comments||0)*2+(h.lb_points||0)*3+(h.lb_comments||0)*4}
+function hasRealSignal(s){const h=s.hot;if(!h)return false;return typeof h.has_signal==='boolean'?h.has_signal:Boolean(h.hn_points||h.lb_points||(h.sources_count||1)>=2)}
+function storyTags(s){return Array.isArray(s.tags)&&s.tags.length?s.tags:[s.category]}
 
 function activeBaseStories(){
  if(view==='saved')return saved;
+ if(view==='brief'){
+  const pickSet=new Set(d.picks||[]);
+  return d.stories.filter(s=>pickSet.has(s.id)).sort((a,b)=>d.picks.indexOf(a.id)-d.picks.indexOf(b.id));
+ }
  if(view==='hot'){
   const hoursLimit=hotWindow==='24h'?30:170;
   const nowMs=Date.parse(d.generated)||Date.now();
-  return d.stories.filter(s=>{
-   const ageH=(nowMs-Date.parse(s.time))/3600000;
-   return ageH<=hoursLimit;
-  });
+  return d.stories.filter(s=>(nowMs-Date.parse(s.time))/3600000<=hoursLimit);
  }
  if(dateMode==='week')return d.stories;
  return archiveCache.get(selectedDate)||[];
@@ -322,14 +323,33 @@ function updateDistribution(baseRows){
  $('legend').replaceChildren();
  const total=baseRows.length;
  $('number').textContent=total;
- $('distLabel').textContent=view==='saved'?'收藏':view==='hot'?(hotWindow==='24h'?'近 24 小时':'近 7 天'):(dateMode==='week'?'近 7 日':selectedDate);
+ $('distLabel').textContent=view==='saved'?'收藏':view==='brief'?'今日必看':view==='hot'?(hotWindow==='24h'?'近 24 小时':'近 7 天'):(dateMode==='week'?'近 7 日':selectedDate);
  if(!total){$('ring').style.background='var(--line)';return}
  let pct=0;const parts=d.categories.map((name,i)=>{
-  const n=baseRows.filter(s=>s.category===i).length,start=pct;pct+=100*n/total;
+  const n=baseRows.filter(s=>storyTags(s).includes(i)).length,start=pct;
+  // Conic ring uses primary category so segments sum to 100%
+  const primaryN=baseRows.filter(s=>s.category===i).length;
+  pct+=100*primaryN/total;
   const b=el('button'),dot=el('i');b.type='button';dot.style.background=colors[i];b.append(dot,name,el('b','',n));b.onclick=()=>choose(i);$('legend').append(b);
   return colors[i]+' '+start+'% '+pct+'%'
  });
  $('ring').style.background='conic-gradient('+parts.join(',')+')';
+}
+
+function renderOverview(){
+ const panel=$('overviewPanel');
+ const ov=d.overview;
+ if(view!=='brief'||!ov||!ov.headline||!(ov.bullets&&ov.bullets.length)){panel.hidden=true;return}
+ panel.hidden=false;panel.replaceChildren();
+ const k=el('div','ov-kicker');
+ k.append(el('span','','今日一页纸总览'),el('span','mini',(ov.analyzer||'AI 汇总')+(ov.verified_at?' · '+ov.verified_at:'')));
+ panel.append(k,el('div','ov-headline',ov.headline));
+ const ul=el('ul','ov-list');
+ ov.bullets.forEach(b=>ul.append(el('li','',b)));
+ panel.append(ul);
+ if(ov.try_it){
+  const tr=el('div','ov-try');tr.append(el('strong','','值得亲测：'),ov.try_it);panel.append(tr);
+ }
 }
 
 function renderTopicChips(container,withLabel=false){
@@ -344,7 +364,7 @@ function renderTopicChips(container,withLabel=false){
   btn.onclick=()=>{
    topicQuery=(topicQuery===t.query?'':t.query);
    limit=12;
-   if(view==='saved'){view='latest';dateMode='week'}
+   if(view==='saved'||view==='brief'){view='feed';dateMode='week'}
    render();
   };
   container.append(btn);
@@ -363,22 +383,33 @@ function sourcePanel(){
  $('showAll').textContent=expanded?'收起信源 ↑':'查看全部 '+d.sources.length+' 个信源 ↓'
 }
 $('showAll').onclick=()=>{expanded=!expanded;sourcePanel()};
-function choose(i,id=''){view='latest';dateMode='week';cat=i;src=id;topicQuery='';$('search').value='';limit=12;syncDateBar();render();$('heading').scrollIntoView({block:'start'})}
+function choose(i,id=''){view='feed';dateMode='week';cat=i;src=id;topicQuery='';$('search').value='';limit=12;syncDateBar();render();$('heading').scrollIntoView({block:'start'})}
 
 function meta(s,includeBadges=false){
  const n=el('div','meta'),time=s.time.startsWith(todayCST)?s.time.slice(11,16):s.time.slice(5,16).replace('T',' ');
- n.append(el('span','badge c'+s.category,d.categories[s.category]),sources.get(s.source)||s.source,el('span','dot'),el('time','',time));
+ const tags=storyTags(s);
+ tags.slice(0,2).forEach(tg=>n.append(el('span','badge'+(tg?` c${tg}`:''),d.categories[tg])));
+ n.append(sources.get(s.source)||s.source,el('span','dot'),el('time','',time));
  if(includeBadges){
-  if(s.hot&&s.hot.hn_points){n.append(el('span','badge comm','HN '+s.hot.hn_points+'赞·'+s.hot.hn_comments+'评'))}
-  if(s.hot&&s.hot.lb_points){n.append(el('span','badge comm','Lobsters '+s.hot.lb_points+'赞'))}
-  if(s.analysis){n.append(el('span','badge ai','AI 深度分析'))}
-  else if(!s.translated){n.append(el('span','badge warn','待中文翻译'))}
-  if(s.also_reported_by&&s.also_reported_by.length){n.append(el('span','badge multi','多源印证（'+(s.also_reported_by.length+1)+' 家）'))}
+  const mMap=marketBySymbol();
+  (s.tickers||[]).slice(0,2).forEach(sym=>{
+   const qt=mMap.get(sym);
+   if(qt&&qt.pct!=null){
+    const sgn=qt.pct>0?'+':'';
+    n.append(el('span','badge tkr '+(qt.pct>0?'up':qt.pct<0?'dn':''),`${tickerDisplayName(sym)} ${sgn}${qt.pct.toFixed(2)}%`));
+   }
+  });
+  if(s.hot&&s.hot.hn_points)n.append(el('span','badge comm','HN '+s.hot.hn_points+'赞·'+s.hot.hn_comments+'评'));
+  if(s.hot&&s.hot.lb_points)n.append(el('span','badge comm','Lobsters '+s.hot.lb_points+'赞'));
+  if(s.analysis)n.append(el('span','badge ai','AI 分析'));
+  else if(!s.translated)n.append(el('span','badge warn','待中文翻译'));
+  if(s.also_reported_by&&s.also_reported_by.length)n.append(el('span','badge multi','多源 '+(s.also_reported_by.length+1)+'家'));
  }
  return n
 }
 function original(s,cls=''){
- const a=el('a',cls,s.kind==='聚合'?'查看聚合来源':'查看原文');a.href=s.url;a.target='_blank';a.rel='noreferrer noopener';icon(a,'arrow');return a
+ const lbl=s.kind==='聚合'?'查看聚合来源':s.kind==='镜像'?'核验官网原文':'查看原文';
+ const a=el('a',cls,lbl);a.href=s.url;a.target='_blank';a.rel='noreferrer noopener';icon(a,'arrow');return a
 }
 function formatAnalysisText(s){
  const a=s.analysis;
@@ -396,29 +427,34 @@ function formatAnalysisText(s){
   `\n原文地址：${s.url}`
  ].join('\n');
 }
+function buildDeepPrompt(s){
+ const mMap=marketBySymbol();
+ const tkrLine=(s.tickers||[]).map(sym=>{const q=mMap.get(sym);return q?`${tickerDisplayName(sym)} ${q.price} (${q.pct>=0?'+':''}${q.pct}%)`:sym}).join(' / ');
+ return [
+  '请你作为冷静客观的科技与金融研究助手，帮我深入拆解这条新闻（不要喊单、不要编造未核实数字，先联网查证一手原文）：',
+  `标题：${s.title}`,
+  s.orig_title&&s.orig_title!==s.title?`原始标题：${s.orig_title}`:'',
+  `来源：${sources.get(s.source)||s.source}（${s.kind}）`,
+  `链接：${s.url}`,
+  tkrLine?`当前关联标的快照：${tkrLine}`:'',
+  `已有摘要：${s.summary||''}`,
+  '\n请按以下结构回答：1) 核验后的核心事实与关键数字；2) 相比预期是利好、中性还是利空，以及传导链条（AI/半导体/SOXL/加密）；3) 最容易被忽略的风险或反方观点；4) 未来 1-4 周可跟踪验证的 2-3 个具体指标。'
+ ].filter(Boolean).join('\n');
+}
 function analysisBlock(title,text,extraCls=''){
  const box=el('div','analysis-item'+(extraCls?' '+extraCls:''));
- box.append(el('h5','',title),el('p','',text));
- return box;
+ box.append(el('h5','',title),el('p','',text));return box;
 }
 function show(s){
- const container=$('inside');
- container.replaceChildren();
+ markRead(s.id);
+ const container=$('inside');container.replaceChildren();
  container.append(meta(s,false),el('h2','',s.title));
-
  const badges=el('div','ai-badges');
- badges.append(el('span','badge',s.kind+'来源'));
- if(s.analysis){
-  badges.append(el('span','badge ai',s.analysis.credibility),el('span','badge c1','证据范围：'+s.analysis.evidence_scope));
- }else if(!s.translated){
-  badges.append(el('span','badge warn','待接入翻译/分析'));
- }
- if(s.hot&&s.hot.score!=null){
-  badges.append(el('span','badge hot','综合热度 '+hotScoreFor(s)+'（'+(s.hot.reasons||[]).join(' / ')+'）'));
- }
- if(s.also_reported_by&&s.also_reported_by.length){
-  badges.append(el('span','badge multi','同事件印证：'+s.also_reported_by.join(' / ')));
- }
+ badges.append(el('span','badge',s.kind==='镜像'?'社区镜像 · 请核验官网':s.kind+'来源'));
+ if(s.analysis)badges.append(el('span','badge ai',s.analysis.credibility),el('span','badge c1','证据：'+s.analysis.evidence_scope));
+ else if(!s.translated)badges.append(el('span','badge warn','待接入翻译/分析'));
+ if(s.hot&&s.hot.score!=null)badges.append(el('span','badge hot','综合热度 '+hotScoreFor(s)+'（'+(s.hot.reasons||[]).join(' / ')+'）'));
+ if(s.also_reported_by&&s.also_reported_by.length)badges.append(el('span','badge multi','同事件印证：'+s.also_reported_by.join(' / ')));
  container.append(badges);
 
  const sumBox=el('div','box');
@@ -434,49 +470,42 @@ function show(s){
    analysisBlock('后续可验证观察指标',s.analysis.watch,'watch')
   );
   container.append(grid);
-  container.append(el('div','verify-note','核验说明：'+s.analysis.note+(s.analysis.analyzer?' ｜ 分析方式：'+s.analysis.analyzer:'')+(s.analysis.verified_at?' ｜ 核验时间：'+s.analysis.verified_at:'')));
+  container.append(el('div','verify-note','核验说明：'+s.analysis.note+(s.analysis.analyzer?' ｜ 模型：'+s.analysis.analyzer:'')+(s.analysis.verified_at?' ｜ 时间：'+s.analysis.verified_at:'')));
  }else{
-  container.append(el('div','empty-ai','本条暂未生成 AI 深度分析（可能是当前模型达到免费层日配额后已自动暂停，下轮自动续跑）。为保证准确性，未分析内容绝不编造结论；请直接打开原文核实。'));
+  container.append(el('div','empty-ai','本条暂未生成 AI 深度分析（可能是模型达到免费层日配额后已自动暂停，下轮续跑）。可点下方「复制深挖提示词」直接贴给你的 ChatGPT Plus 或 Gemini Pro 核验分析。'));
  }
 
  if(s.hot&&(s.hot.hn_url||s.hot.lb_url)){
   const hp=el('p','hint');hp.append('社区讨论溯源：');
-  if(s.hot.hn_url){
-   const a=el('a','hn-link','Hacker News（'+s.hot.hn_points+' 赞 / '+s.hot.hn_comments+' 评论）');
-   a.href=s.hot.hn_url;a.target='_blank';a.rel='noreferrer noopener';hp.append(a,' ');
-  }
-  if(s.hot.lb_url){
-   const a=el('a','hn-link','Lobsters（'+s.hot.lb_points+' 赞 / '+s.hot.lb_comments+' 评论）');
-   a.href=s.hot.lb_url;a.target='_blank';a.rel='noreferrer noopener';hp.append(a);
-  }
+  if(s.hot.hn_url){const a=el('a','hn-link','Hacker News（'+s.hot.hn_points+' 赞 / '+s.hot.hn_comments+' 评）');a.href=s.hot.hn_url;a.target='_blank';a.rel='noreferrer noopener';hp.append(a,' ')}
+  if(s.hot.lb_url){const a=el('a','hn-link','Lobsters（'+s.hot.lb_points+' 赞 / '+s.hot.lb_comments+' 评）');a.href=s.hot.lb_url;a.target='_blank';a.rel='noreferrer noopener';hp.append(a)}
   container.append(hp);
  }
-
  if(s.orig_title&&s.orig_title!==s.title){
-  const det=el('details','orig');
-  det.append(el('summary','','查看原始外文标题（便于溯源核对）'),el('p','',s.orig_title));
-  container.append(det);
+  const det=el('details','orig');det.append(el('summary','','查看原始外文标题（便于溯源核对）'),el('p','',s.orig_title));container.append(det);
  }
-
- const foot=el('div','rowfoot');
- const actions=el('div','modal-actions');
+ const foot=el('div','rowfoot'),actions=el('div','modal-actions');
+ const copyPrompt=el('button','prompt-btn','复制深挖提示词');copyPrompt.type='button';
+ copyPrompt.onclick=()=>share(buildDeepPrompt(s),'已复制提示词，可粘贴至 ChatGPT / Gemini');
+ const copyAll=el('button','sec-btn',s.analysis?'复制分析':'复制摘要');copyAll.type='button';
+ copyAll.onclick=()=>share(formatAnalysisText(s),s.analysis?'已复制中文总结与 AI 分析':'已复制摘要与链接');
  const copyLink=el('button','sec-btn','复制链接');copyLink.type='button';
  copyLink.onclick=()=>share(s.url,'已复制原文链接');
- const copyAll=el('button','sec-btn',s.analysis?'复制 AI 分析':'复制摘要');copyAll.type='button';
- copyAll.onclick=()=>share(formatAnalysisText(s),s.analysis?'已复制中文总结与 AI 分析':'已复制摘要与链接');
- actions.append(copyLink,copyAll);
+ actions.append(copyPrompt,copyAll,copyLink);
  foot.append(actions,original(s,'primary-btn'));
  container.append(el('div','hint',s.time.slice(0,16).replace('T',' ')+' 北京时间 · 以上分析仅供公开研究参考，不构成投资建议。'),foot);
  $('detail').showModal();
+ render();
 }
 $('close').onclick=()=>$('detail').close();
 $('detail').onclick=e=>{if(e.target===$('detail')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 
 function buildArticleCard(s,indexNum,isRankedHot=false){
- const a=el('article'),body=el('div'),ttl=el('button','title',s.title),foot=el('div','rowfoot'),yes=saved.some(v=>v.id===s.id),save=el('button',yes?'save saved':'save');
+ const isRead=readIds.has(s.id);
+ const a=el('article',isRead?'read':''),body=el('div'),ttl=el('button','title',s.title),foot=el('div','rowfoot'),yes=saved.some(v=>v.id===s.id),save=el('button',yes?'save saved':'save');
  ttl.type='button';ttl.onclick=()=>show(s);
  save.type='button';save.title=yes?'取消收藏':'收藏到本机';save.setAttribute('aria-label',save.title);save.setAttribute('aria-pressed',String(yes));icon(save,'save',yes);
- save.onclick=()=>{saved=yes?saved.filter(t=>t.id!==s.id):[s,...saved];try{localStorage.pulseStories=JSON.stringify(saved);toast(yes?'已取消收藏':'已收藏到本机')}catch{toast('仅本次浏览可用')}render()};
+ save.onclick=()=>{saved=yes?saved.filter(t=>t.id!==s.id):[s,...saved];try{localStorage.pulseStories=JSON.stringify(saved);toast(yes?'已取消收藏':'已收藏到本机')}catch{toast('仅本次浏览可用')}updateSavedBadge();render()};
 
  body.append(meta(s,true),ttl);
  if(isRankedHot&&s.hot){
@@ -487,37 +516,27 @@ function buildArticleCard(s,indexNum,isRankedHot=false){
   body.append(hrow);
  }
  if(s.summary)body.append(el('p','summary',s.summary));
- const openBtn=el('button','openDetail',s.analysis?'查看 AI 深度分析':'查看详情');openBtn.type='button';openBtn.onclick=()=>show(s);
- foot.append(el('span','',s.kind==='聚合'?'聚合线索 · 请核对首发':s.kind+'来源'),openBtn);
- if(s.hot&&s.hot.hn_url){
-  const dlink=el('a','discuss-link',`HN ${s.hot.hn_comments}评 ↗`);dlink.href=s.hot.hn_url;dlink.target='_blank';dlink.rel='noreferrer noopener';foot.append(dlink);
- }else if(s.hot&&s.hot.lb_url){
-  const dlink=el('a','discuss-link',`Lobsters ${s.hot.lb_comments}评 ↗`);dlink.href=s.hot.lb_url;dlink.target='_blank';dlink.rel='noreferrer noopener';foot.append(dlink);
- }
+ const openBtn=el('button','openDetail',s.analysis?'查看 AI 分析':'查看详情');openBtn.type='button';openBtn.onclick=()=>show(s);
+ const kindTxt=s.kind==='聚合'?'聚合线索 · 核对首发':s.kind==='镜像'?'社区镜像 · 核验官网':s.kind+'来源';
+ foot.append(el('span','',kindTxt),openBtn);
+ if(s.hot&&s.hot.hn_url){const dl=el('a','discuss-link',`HN ${s.hot.hn_comments}评 ↗`);dl.href=s.hot.hn_url;dl.target='_blank';dl.rel='noreferrer noopener';foot.append(dl)}
+ else if(s.hot&&s.hot.lb_url){const dl=el('a','discuss-link',`Lobsters ${s.hot.lb_comments}评 ↗`);dl.href=s.hot.lb_url;dl.target='_blank';dl.rel='noreferrer noopener';foot.append(dl)}
  foot.append(original(s));
  body.append(foot);
 
- let lead;
- if(isRankedHot){
-  const rCls=indexNum<=3?` r${indexNum}`:'';
-  lead=el('div','idx');lead.append(el('span','rank-badge'+rCls,String(indexNum).padStart(2,'0')));
- }else{
-  lead=el('div','idx',String(indexNum).padStart(2,'0'));
- }
- a.append(lead,body,save);
- return a;
+ const lead=el('div','idx');
+ if(isRankedHot)lead.append(el('span','rank-badge'+(indexNum<=3?` r${indexNum}`:''),String(indexNum).padStart(2,'0')));
+ else lead.textContent=String(indexNum).padStart(2,'0');
+ a.append(lead,body,save);return a;
 }
 
 function renderExternalHotPanel(){
  const panel=$('externalHotPanel');
- const ext=d.external_hot||[];
- const coins=d.coin_trending||[];
+ const ext=d.external_hot||[],coins=d.coin_trending||[];
  if(view!=='hot'||(!ext.length&&!coins.length)){panel.hidden=true;return}
  panel.hidden=false;panel.replaceChildren();
-
  const head=el('div','ext-head');
- const h3=el('h3','','全球社区实时热议（AI / 芯片 / 加密）');
- h3.append(el('span','badge comm','外站直连'));
+ const h3=el('h3','','全球社区实时热议（AI / 芯片 / 加密）');h3.append(el('span','badge comm','外站直连'));
  head.append(h3,el('span','mini','来自 Hacker News / Lobsters 真实赞评'));
  panel.append(head);
 
@@ -526,28 +545,26 @@ function renderExternalHotPanel(){
   const row=el('div','ext-item');
   row.append(el('span','ext-plat'+(item.platform==='Lobsters'?' lb':''),item.platform));
   const mid=el('div');
-  const titleLink=el('a','ext-title',item.title);titleLink.href=item.url;titleLink.target='_blank';titleLink.rel='noreferrer noopener';
+  const mainTitle=item.title_zh||item.title;
+  const tl=el('a','ext-title',mainTitle);tl.href=item.url;tl.target='_blank';tl.rel='noreferrer noopener';
+  mid.append(tl);
+  if(item.title_zh&&item.title_zh!==item.title)mid.append(el('div','ext-sub',item.title));
   const m=el('div','ext-meta');
   m.append(el('span','',`${item.points} 赞 · ${item.comments} 评`),el('span','',(item.time||'').slice(5,16).replace('T',' ')));
   if(item.matched)m.append(el('span','ext-in','本站已收录'));
-  mid.append(titleLink,m);
+  mid.append(m);
   const go=el('a','ext-go','看讨论 ↗');go.href=item.discuss_url||item.url;go.target='_blank';go.rel='noreferrer noopener';
-  row.append(mid,go);
-  list.append(row);
+  row.append(mid,go);list.append(row);
  });
  panel.append(list);
 
  if(coins.length){
-  const cg=el('div','cg-strip');
-  cg.append(el('span','cg-label','CoinGecko 热搜趋势'));
+  const cg=el('div','cg-strip');cg.append(el('span','cg-label','CoinGecko 热搜趋势'));
   coins.forEach(c=>{
    const a=el('a','cg-pill');a.href=c.url;a.target='_blank';a.rel='noreferrer noopener';
    a.append(el('strong','',c.symbol));
    if(c.rank)a.append(el('span','mini','#'+c.rank));
-   if(c.chg24h!=null){
-    const sgn=c.chg24h>0?'+':'';
-    a.append(el('span',c.chg24h>=0?'up':'dn',`${sgn}${c.chg24h.toFixed(1)}%`));
-   }
+   if(c.chg24h!=null)a.append(el('span',c.chg24h>=0?'up':'dn',`${c.chg24h>0?'+':''}${c.chg24h.toFixed(1)}%`));
    cg.append(a);
   });
   panel.append(cg);
@@ -556,10 +573,12 @@ function renderExternalHotPanel(){
 
 function render(){
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
- $('dateBar').hidden=(view==='saved'||view==='hot');
+ updateSavedBadge();
+ $('dateBar').hidden=(view!=='feed');
  $('hotBar').hidden=(view!=='hot');
- if(view!=='picks'&&view!=='latest')closeCalendar();
+ if(view!=='feed')closeCalendar();
  syncDateBar();
+ renderOverview();
 
  $('hot24h').classList.toggle('on',hotWindow==='24h');
  $('hot7d').classList.toggle('on',hotWindow==='7d');
@@ -576,9 +595,10 @@ function render(){
  updateDistribution(baseRows);
  const q=$('search').value.trim().toLowerCase();
  const activeQ=(q||topicQuery.toLowerCase());
- $('heading').textContent=q?'搜索结果':topicQuery?'话题：'+topicQuery:src?sources.get(src):{picks:'焦点动态',hot:'讨论热度排行榜',latest:'新闻时间线',saved:'我的收藏'}[view];
+ $('heading').textContent=q?'搜索结果':topicQuery?'话题：'+topicQuery:src?sources.get(src):{brief:`今日必看（${baseRows.length} 篇精选）`,hot:'全球与跨源热议榜',feed:'全部动态归档',saved:'我的收藏'}[view];
  $('dateStatus').textContent=loadingArchive?'加载中…':(dateMode==='week'?`共 ${baseRows.length} 篇`:`当日 ${baseRows.length} 篇`);
 
+ $('filters').hidden=(view==='brief');
  $('filters').replaceChildren();
  ['全部',...d.categories].forEach((name,i)=>{
   const b=el('button',cat===i-1?'on':'',name);b.type='button';
@@ -587,15 +607,26 @@ function render(){
  });
 
  const rows=baseRows.filter(s=>{
-  if(cat>=0&&s.category!==cat)return false;
+  if(view!=='brief'&&cat>=0&&!storyTags(s).includes(cat))return false;
   if(src&&src!==s.source)return false;
+  if(view==='feed'&&onlyUnread&&readIds.has(s.id))return false;
   if(!activeQ)return true;
-  const hay=[s.title,s.orig_title||'',s.summary,sources.get(s.source),d.categories[s.category],s.analysis?Object.values(s.analysis).join(' '):''].join(' ').toLowerCase();
+  const hay=[s.title,s.orig_title||'',s.summary,sources.get(s.source),(s.tickers||[]).join(' '),storyTags(s).map(t=>d.categories[t]).join(' '),s.analysis?Object.values(s.analysis).join(' '):''].join(' ').toLowerCase();
   return hay.includes(activeQ);
  });
 
  $('list').replaceChildren();
- if(view==='hot'){
+ // Remove old brief jump button if present
+ const oldJump=$('briefJump');if(oldJump)oldJump.remove();
+
+ if(view==='brief'){
+  rows.forEach((s,i)=>$('list').append(buildArticleCard(s,i+1,false)));
+  if(!rows.length)$('list').append(el('div','empty','暂无精选报道，可切到「动态」查看全部。'));
+  const jump=el('button','brief-jump',`查看全部 ${d.stories.length} 篇近 7 日动态与历史日历 →`);jump.id='briefJump';jump.type='button';
+  jump.onclick=()=>{view='feed';dateMode='day';selectedDate=todayCST;cat=-1;src='';topicQuery='';render();$('heading').scrollIntoView({block:'start'})};
+  $('list').after(jump);
+  $('more').hidden=true;
+ }else if(view==='hot'){
   const comparator=(a,b)=>{
    if(hotSort==='discuss')return discussWeight(b)-discussWeight(a)||hotScoreFor(b)-hotScoreFor(a)||b.time.localeCompare(a.time);
    if(hotSort==='multi')return (b.hot?.sources_count||1)-(a.hot?.sources_count||1)||hotScoreFor(b)-hotScoreFor(a)||b.time.localeCompare(a.time);
@@ -604,44 +635,27 @@ function render(){
   const heated=rows.filter(hasRealSignal).sort(comparator);
   const rest=rows.filter(s=>!hasRealSignal(s)).sort((a,b)=>hotScoreFor(b)-hotScoreFor(a)||b.time.localeCompare(a.time));
   $('hotHint').textContent=`${heated.length} 篇含外部热议/多源印证`;
-
-  if(!heated.length&&!rest.length){
-   $('list').append(el('div','empty','当前时间窗口没有匹配的报道，可切换为「近 7 天」或清除筛选条件。'));
-   $('more').hidden=true;
-  }else{
+  if(!heated.length&&!rest.length){$('list').append(el('div','empty','当前时间窗口没有匹配报道，可切换为「近 7 天」。'));$('more').hidden=true}
+  else{
    heated.forEach((s,i)=>$('list').append(buildArticleCard(s,i+1,true)));
-   if(!heated.length){
-    $('list').append(el('div','empty','当前筛选下暂无命中 HN / Lobsters 或多源同步的报道，以下为时间窗口内按综合得分补充的新发报道。'));
-   }
+   if(!heated.length)$('list').append(el('div','empty','当前筛选下暂无命中外部社区或多源同步的报道，以下按综合得分补充。'));
    if(rest.length){
-    const div=el('div','list-divider');
-    div.append(el('span','',`更多报道（暂无外部讨论或多源印证 · ${rest.length} 篇）`));
-    const tog=el('button','',showUnheated||!heated.length?'收起':'展开查看');tog.type='button';
-    tog.onclick=()=>{showUnheated=!showUnheated;render()};
+    const div=el('div','list-divider');div.append(el('span','',`更多报道（暂无外部热议或多源印证 · ${rest.length} 篇）`));
+    const tog=el('button','',showUnheated||!heated.length?'收起':'展开查看');tog.type='button';tog.onclick=()=>{showUnheated=!showUnheated;render()};
     if(heated.length)div.append(tog);
     $('list').append(div);
-    if(showUnheated||!heated.length){
-     rest.slice(0,limit).forEach((s,i)=>$('list').append(buildArticleCard(s,i+1,false)));
-     $('more').hidden=limit>=rest.length;
-    }else{
-     $('more').hidden=true;
-    }
-   }else{
-    $('more').hidden=true;
-   }
+    if(showUnheated||!heated.length){rest.slice(0,limit).forEach((s,i)=>$('list').append(buildArticleCard(s,i+1,false)));$('more').hidden=limit>=rest.length}
+    else $('more').hidden=true;
+   }else $('more').hidden=true;
   }
  }else{
-  if(view==='picks'){
-   const score=s=>d.picks.includes(s.id)?d.picks.indexOf(s.id):99;
-   rows.sort((a,b)=>score(a)-score(b)||hotScoreFor(b)-hotScoreFor(a));
-  }else{
-   rows.sort((a,b)=>b.time.localeCompare(a.time));
-  }
+  rows.sort((a,b)=>feedSort==='hot'?(hotScoreFor(b)-hotScoreFor(a)||b.time.localeCompare(a.time)):b.time.localeCompare(a.time));
   rows.slice(0,limit).forEach((s,i)=>$('list').append(buildArticleCard(s,i+1,false)));
   if(!rows.length){
    const msg=loadingArchive?'正在加载该日期的历史归档…':(
-    view==='saved'&&!activeQ&&cat===-1?'点击报道右侧的书签即可收藏到本地浏览器':
-    dateMode==='day'?(selectedDate===todayCST?'今日暂无符合条件的报道，可点击右上「近 7 日」或点击日期胶囊切换前一天。':`该日期（${selectedDate}）暂无归档报道，可打开日历选择带绿点的日期。`):
+    view==='saved'&&!activeQ&&cat===-1?'点击报道右侧书签即可收藏到本地浏览器':
+    onlyUnread?'当前范围内没有未读报道 🎉':
+    dateMode==='day'?(selectedDate===todayCST?'今日暂无符合条件的报道，可切到「近 7 日」或点击日期胶囊查看前一天。':`该日期（${selectedDate}）暂无归档报道，可打开日历选择带绿点的日期。`):
     '没有匹配的报道，试试其他筛选条件。'
    );
    $('list').append(el('div','empty',msg));
@@ -653,9 +667,10 @@ function render(){
 }
 
 $('more').onclick=()=>{limit+=12;render()};
-$('nav').onclick=e=>{if(e.target.dataset.view){view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;showUnheated=false;$('search').value='';$('searchBox').hidden=true;render()}};
+$('nav').onclick=e=>{if(e.target.dataset.view){view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;showUnheated=false;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
+$('savedBtn').onclick=()=>{view=(view==='saved'?'brief':'saved');cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()};
 $('searchOpen').onclick=()=>{$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
-$('search').oninput=()=>{topicQuery='';limit=12;render()};
+$('search').oninput=()=>{topicQuery='';if(view==='brief'&&$('search').value.trim()){view='feed';dateMode='week'}limit=12;render()};
 $('cancel').onclick=()=>{$('searchBox').hidden=true;$('search').value='';topicQuery='';render()};
 document.addEventListener('keydown',e=>{
  if($('detail').open)return;

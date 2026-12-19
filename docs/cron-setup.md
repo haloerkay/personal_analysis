@@ -27,9 +27,37 @@ GitHub 官方明确规定 `on.schedule` 属于 **best-effort（尽力执行）**
 
 ---
 
-## 方案 A（推荐最简单）：`cron-job.org` 网页配置（免代码、免费）
+## 方案 A（推荐首选，最稳免费）：Cloudflare Workers Cron Trigger
 
-注册并登录 https://cron-job.org ，新建两条 Cronjob（时区选 **Asia/Shanghai**）：
+> 注：若 `cron-job.org` 注册报错，优先直接用 **Cloudflare Workers**（免费额度充裕、全球边缘稳定触发、无需第三方小站账号），或备选 **Upstash QStash** / **Val Town**。
+
+本仓库已内置现成的零依赖脚本 [workers/cron-dispatcher/src/index.js](../workers/cron-dispatcher/src/index.js)：
+
+### 方式 1：命令行一键部署（推荐）
+```bash
+cd workers/cron-dispatcher
+cp wrangler.toml.example wrangler.toml
+npx wrangler login
+npx wrangler secret put GH_DISPATCH_TOKEN
+npx wrangler deploy
+```
+
+### 方式 2：纯网页粘贴（免本地 Node/CLI）
+1. 登录 https://dash.cloudflare.com → **Workers & Pages → Create → Create Worker**（起名 `pulse-cron-dispatcher`）。
+2. 点 **Edit code**，完整粘贴 [workers/cron-dispatcher/src/index.js](../workers/cron-dispatcher/src/index.js) 并部署。
+3. 进入 Worker **Settings → Variables and Secrets**：
+   - 添加纯文本变量：`GITHUB_REPO` = `haloerkay/personal_analysis`、`GITHUB_REF` = `main`
+   - 添加 **Secret**：`GH_DISPATCH_TOKEN` = 你的 Fine-grained PAT
+4. 进入 **Settings → Trigger Events → Cron Triggers**，依次添加 3 条（UTC）：
+   - `0 * * * *`（每小时行情快照）
+   - `20 23 * * *`（北京时间 `07:20` 早报 + 飞书推送）
+   - `50 11 * * *`（北京时间 `19:50` 晚报 + 飞书推送）
+
+---
+
+## 方案 B（备选）：`cron-job.org` 或其他支持 HTTP POST 的免费定时器
+
+若后续 `cron-job.org` 恢复可注册，或改用 **Upstash QStash** / **EasyCron** / **Val Town**，统一按以下请求参数配置即可：
 
 ### 任务 1：每小时行情快照（0 Token）
 - **URL**：`https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/market-hourly.yml/dispatches`
@@ -58,19 +86,5 @@ GitHub 官方明确规定 `on.schedule` 属于 **best-effort（尽力执行）**
 - 期望返回：`HTTP 204 No Content`。
 
 ---
-
-## 方案 B：Cloudflare Workers Cron Trigger（免费层极稳）
-
-本仓库已内置现成的零依赖脚本 [workers/cron-dispatcher/src/index.js](../workers/cron-dispatcher/src/index.js)：
-
-```bash
-cd workers/cron-dispatcher
-cp wrangler.toml.example wrangler.toml
-npx wrangler login
-npx wrangler secret put GH_DISPATCH_TOKEN
-npx wrangler deploy
-```
-
-部署后会按 `0 * * * *`（每小时）与 `20 23 * * *` / `50 11 * * *`（北京时间 `07:20` / `19:50`）精准派发，并带 `/health` 只读状态检查。
 
 > 启用方案 A 或 B 后，GitHub workflow 内的错峰 `schedule` 可直接保留作为双保险兜底；由于已开启 `last-feishu-push.txt` 3 小时防重，同一时段不会重复推送飞书。手动点 `Run workflow`（默认 `skip_if_pushed_recently=false`）仍可随时强推测试。

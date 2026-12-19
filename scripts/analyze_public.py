@@ -415,6 +415,8 @@ def analyze_story_with_env(
     source_name: str,
     user_agent: str,
     sleep_fn=time.sleep,
+    force_model: str | None = None,
+    analyzer_note: str = "",
 ) -> dict | None:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     openai_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -438,10 +440,12 @@ def analyze_story_with_env(
     prompt = _build_prompt(story, source_name, evidence_text, evidence_scope)
 
     if gemini_key:
-        model, thinking_level = get_gemini_config()
-        fallback_model = get_gemini_fallback_model(model)
+        primary_model, thinking_level = get_gemini_config()
+        model = force_model or primary_model
+        fallback_model = "" if force_model else get_gemini_fallback_model(model)
         raw_obj = None
-        analyzer = f"Gemini API（{model} · {thinking_level}）"
+        suffix = f"，{analyzer_note}" if analyzer_note else ""
+        analyzer = f"Gemini API（{model} · {thinking_level}{suffix}）"
         last_transient: TransientServiceError | None = None
 
         for attempt in range(2):
@@ -487,6 +491,14 @@ def analyze_story_with_env(
     return cleaned
 
 
+def _story_priority(story: dict, pick_set: set[str], hot_set: set[str]) -> tuple:
+    """Highest value first: Picks -> Hot/Multi-source -> Official/SEC -> Newest."""
+    has_sig = bool((story.get("hot") or {}).get("has_signal"))
+    is_auth = story.get("kind") in ("监管", "官方")
+    tier = 0 if story["id"] in pick_set else 1 if (story["id"] in hot_set or has_sig) else 2 if is_auth else 3
+    return (tier, -datetime.fromisoformat(story["time"]).timestamp())
+
+
 def apply_cached_or_live_analyses(
     stories: list[dict],
     pick_ids: list[str],
@@ -496,16 +508,22 @@ def apply_cached_or_live_analyses(
     persist_cache: bool = True,
     interval_sec: float | None = None,
     sleep_fn=time.sleep,
+    hot_ids: list[str] | None = None,
 ) -> dict:
     """Attach Chinese translation and AI analysis to EVERY story (Chinese and English).
 
-    Args:
-        max_live_calls: 0 means unlimited (analyze every uncached story until done or rate-limited).
-        persist_cache: When True, writes merged cache incrementally to runtime cache path.
+    Priority: top picks -> hot/multi-source -> official/SEC -> remaining newest.
+    When Gemini primary model hits HTTP 429, hands off cleanly to GEMINI_FALLBACK_MODEL
+    (labeled honestly) so all cards still receive Chinese summaries/analysis.
     """
     runtime_path = get_runtime_cache_path()
     cache = load_merged_cache(SEED_CACHE_PATH, runtime_path)
-    has_provider = bool(os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("OPENAI_API_KEY", "").strip())
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    has_provider = bool(gemini_key or openai_key)
+    primary_model, thinking_level = get_gemini_config()
+    fallback_model = get_gemini_fallback_model(primary_model) if gemini_key else ""
+    fallback_on_429 = os.getenv("GEMINI_FALLBACK_ON_429", "true").strip().lower() != "false"
     if interval_sec is None:
         raw_interval = os.getenv("GEMINI_REQUEST_INTERVAL_SEC", "").strip()
         try:
@@ -513,17 +531,16 @@ def apply_cached_or_live_analyses(
         except ValueError:
             interval_sec = DEFAULT_REQUEST_INTERVAL_SEC
 
-    # Prioritize top picks first, then newest stories (do NOT skip Chinese stories).
     pick_set = set(pick_ids)
-    ordered = sorted(
-        stories,
-        key=lambda s: (0 if s["id"] in pick_set else 1, -datetime.fromisoformat(s["time"]).timestamp()),
-    )
+    hot_set = set(hot_ids or [])
+    ordered = sorted(stories, key=lambda s: _story_priority(s, pick_set, hot_set))
 
     cached_hits = 0
     live_done = 0
+    fallback_done = 0
     failed = 0
     remaining_uncached = 0
+    primary_exhausted = False
     rate_limited = False
     made_live_request = False
 
@@ -550,19 +567,52 @@ def apply_cached_or_live_analyses(
             sleep_fn(interval_sec)
 
         result = None
-        for attempt in range(2):
+        used_fallback = False
+        while True:
+            use_fb = bool(primary_exhausted and fallback_model and fallback_on_429)
+            if primary_exhausted and not use_fb:
+                rate_limited = True
+                break
             made_live_request = True
             try:
-                result = analyze_story_with_env(story, source_names.get(story["source"], story["source"]), user_agent)
+                src_name = source_names.get(story["source"], story["source"])
+                if use_fb:
+                    result = analyze_story_with_env(
+                        story,
+                        src_name,
+                        user_agent,
+                        sleep_fn=sleep_fn,
+                        force_model=fallback_model,
+                        analyzer_note="配额接力",
+                    )
+                    used_fallback = True
+                else:
+                    result = analyze_story_with_env(story, src_name, user_agent, sleep_fn=sleep_fn)
                 break
             except RateLimitError as exc:
-                if exc.is_daily_quota or attempt == 1:
+                if not primary_exhausted and fallback_model and fallback_on_429 and exc.is_daily_quota:
+                    print(f"Primary {primary_model} hit daily 429 at {story.get('id')}; handing off to {fallback_model}.")
+                    primary_exhausted = True
+                    continue
+                if use_fb:
+                    print(f"Fallback {fallback_model} also hit 429 at {story.get('id')}; pausing remaining live calls: {exc}")
+                    rate_limited = True
+                    break
+                if exc.is_daily_quota:
                     print(f"Rate limit/quota reached at {story.get('id')}; pausing remaining live calls: {exc}")
                     rate_limited = True
                     break
-                wait_sec = min(max(exc.retry_after_sec or 15.0, 5.0), 25.0)
-                print(f"Transient HTTP 429 for {story.get('id')}; backing off {wait_sec:.0f}s before 1 retry.")
-                sleep_fn(wait_sec)
+                print(f"Transient HTTP 429 for {story.get('id')}; backing off 15s before 1 retry.")
+                sleep_fn(min(max(exc.retry_after_sec or 15.0, 5.0), 25.0))
+                try:
+                    result = analyze_story_with_env(story, source_names.get(story["source"], story["source"]), user_agent, sleep_fn=sleep_fn)
+                    break
+                except RateLimitError:
+                    if fallback_model and fallback_on_429:
+                        primary_exhausted = True
+                        continue
+                    rate_limited = True
+                    break
             except Exception as exc:
                 print(f"Live AI analysis skipped for {story.get('id')}: {type(exc).__name__}: {exc}")
                 failed += 1
@@ -571,21 +621,23 @@ def apply_cached_or_live_analyses(
         if result:
             cache[key] = result
             live_done += 1
+            if used_fallback:
+                fallback_done += 1
             _attach_analysis(story, result)
             if persist_cache:
                 save_cache(cache, runtime_path)
         else:
             remaining_uncached += 1
 
-    # Always emit a merged runtime cache file when persisting so actions/cache stays warm.
     if persist_cache and cache:
         save_cache(cache, runtime_path)
 
-    model_label = get_gemini_config()[0] if os.getenv("GEMINI_API_KEY", "").strip() else os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
-    level_label = get_gemini_config()[1] if os.getenv("GEMINI_API_KEY", "").strip() else "n/a"
+    model_label = primary_model if gemini_key else os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
+    level_label = thinking_level if gemini_key else "n/a"
     stats = {
         "cached_hits": cached_hits,
         "live_done": live_done,
+        "fallback_done": fallback_done,
         "failed": failed,
         "remaining_uncached": remaining_uncached,
         "rate_limited": rate_limited,
@@ -595,6 +647,138 @@ def apply_cached_or_live_analyses(
     }
     print(f"AI analysis summary: {json.dumps(stats, ensure_ascii=False)}")
     return stats
+
+
+def generate_daily_overview(
+    stories: list[dict],
+    pick_ids: list[str],
+    market: dict | None,
+    day_str: str,
+    persist_cache: bool = True,
+) -> dict | None:
+    """Generate a single concise Chinese Executive Brief per day, cached in runtime cache."""
+    runtime_path = get_runtime_cache_path()
+    cache = load_merged_cache(SEED_CACHE_PATH, runtime_path)
+    ov_key = f"__overview__{day_str}"
+    cached = cache.get(ov_key)
+    if isinstance(cached, dict) and cached.get("headline") and isinstance(cached.get("bullets"), list):
+        return cached
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_key or not stories:
+        return None
+
+    lookup = {s["id"]: s for s in stories}
+    top_rows = [lookup[i] for i in pick_ids if i in lookup]
+    extra = [s for s in stories if s["id"] not in set(pick_ids)][:8]
+    lines = []
+    for i, r in enumerate(top_rows + extra, 1):
+        lines.append(f"{i}. [{r.get('kind', '')}] {r['title']} — {str(r.get('summary') or '')[:90]}")
+
+    m_snap = []
+    for it in (market or {}).get("items") or []:
+        if it.get("symbol") in ("^NDX", "^GSPC", "SOXL", "NVDA", "MU", "ANT", "BTC-USD", "ETH-USD", "SOL-USD", "000300", "HSTECH"):
+            pct = f"{it['pct']:+.2f}%" if it.get("pct") is not None else "—"
+            m_snap.append(f"{it['label']} {pct}")
+    fg = (market or {}).get("fear_greed")
+    if fg:
+        m_snap.append(f"恐慌贪婪 {fg['value']}({fg['label']})")
+    liq = (market or {}).get("liquidity") or {}
+    if liq.get("stablecoin_total_b"):
+        m_snap.append(f"稳定币总市值 ${liq['stablecoin_total_b']}B")
+
+    prompt = (
+        "你是客观克制的科技与金融研究助理。严格依据下面给出的当日已核验新闻标题/摘要与公开市场快照，"
+        "生成一页纸中文总览，禁止编造任何未给出的数字，禁止投资建议/喊单。\n"
+        "只输出合法 JSON 对象，字段：\n"
+        '{"headline":"一句话概括今日核心主线（<=32字）",'
+        '"bullets":["【AI科技】...","【芯片与美股】...","【加密资金】...","【宏观/A港股】..."],'
+        '"try_it":"若当天有值得亲测的AI新模型/工具，写出名称+1步验证法；没有则留空字符串"}\n\n'
+        f"日期：{day_str}\n"
+        f"市场快照：{' · '.join(m_snap)}\n\n"
+        "核心素材：\n" + "\n".join(lines[:14])
+    )
+    primary_model, thinking_level = get_gemini_config()
+    fb_model = get_gemini_fallback_model(primary_model)
+    obj = None
+    used = ""
+    for mdl, level in [(primary_model, thinking_level)] + ([(fb_model, "low")] if fb_model else []):
+        try:
+            obj = _call_gemini(prompt, gemini_key, mdl, level)
+            used = f"Gemini API（{mdl} · {level}）"
+            break
+        except (RateLimitError, TransientServiceError) as exc:
+            print(f"Overview model {mdl} unavailable: {exc}")
+            continue
+        except Exception as exc:
+            print(f"Overview generation skipped on {mdl}: {type(exc).__name__}: {exc}")
+            break
+
+    if not isinstance(obj, dict) or not obj.get("headline") or not isinstance(obj.get("bullets"), list):
+        return None
+    bullets = [str(b).strip()[:160] for b in obj["bullets"] if str(b).strip()][:5]
+    if not bullets or not has_chinese(str(obj["headline"]), 4):
+        return None
+    entry = {
+        "date": day_str,
+        "headline": str(obj["headline"]).strip()[:60],
+        "bullets": bullets,
+        "try_it": str(obj.get("try_it") or "").strip()[:140],
+        "analyzer": used,
+        "verified_at": datetime.now(CST).strftime("%Y-%m-%d %H:%M CST"),
+    }
+    cache[ov_key] = entry
+    if persist_cache:
+        save_cache(cache, runtime_path)
+    return entry
+
+
+def translate_external_hot(ext_items: list[dict], persist_cache: bool = True) -> None:
+    """Batch-translate external HN/Lobsters English titles in 1 lightweight API call."""
+    if not ext_items:
+        return
+    runtime_path = get_runtime_cache_path()
+    cache = load_merged_cache(SEED_CACHE_PATH, runtime_path)
+    missing: list[tuple[str, dict]] = []
+    for it in ext_items:
+        title = str(it.get("title") or "").strip()
+        if not title or has_chinese(title, 2):
+            continue
+        ekey = "__ext__" + hashlib.sha256(title.encode("utf-8")).hexdigest()[:16]
+        hit = cache.get(ekey)
+        if isinstance(hit, dict) and hit.get("zh"):
+            it["title_zh"] = hit["zh"]
+        else:
+            missing.append((ekey, it))
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not missing or not gemini_key:
+        return
+
+    primary_model, _ = get_gemini_config()
+    fb_model = get_gemini_fallback_model(primary_model) or primary_model
+    numbered = "\n".join(f"{idx}: {it['title']}" for idx, (_, it) in enumerate(missing))
+    prompt = (
+        "把以下 Hacker News / Lobsters 英文科技标题忠实准确翻译成简洁中文（保留专业术语如 AI 模型名、公司名、代码名，不夸大、不删改事实）。\n"
+        '仅输出 JSON 对象，key 为序号字符串，value 为中文标题，如 {"0":"...","1":"..."}。\n\n'
+        + numbered
+    )
+    try:
+        res = _call_gemini(prompt, gemini_key, fb_model, "low")
+    except Exception as exc:
+        print(f"External hot batch translation skipped: {type(exc).__name__}: {exc}")
+        return
+    if not isinstance(res, dict):
+        return
+    updated = False
+    for idx, (ekey, it) in enumerate(missing):
+        zh = str(res.get(str(idx)) or "").strip()[:140]
+        if zh and has_chinese(zh, 2):
+            it["title_zh"] = zh
+            cache[ekey] = {"zh": zh, "verified_at": datetime.now(CST).strftime("%Y-%m-%d %H:%M CST")}
+            updated = True
+    if updated and persist_cache:
+        save_cache(cache, runtime_path)
 
 
 def _attach_analysis(story: dict, entry: dict) -> None:

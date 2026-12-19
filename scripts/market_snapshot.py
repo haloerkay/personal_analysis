@@ -172,18 +172,106 @@ def _fetch_fear_greed() -> dict | None:
         return None
 
 
+def _fetch_defillama_liquidity() -> dict:
+    """Fetch total stablecoin supply (USDT/USDC) and ETH/SOL TVL from DefiLlama open API."""
+    out: dict = {}
+    ua = "Mozilla/5.0 personal-analysis/0.2"
+    try:
+        req = urllib.request.Request("https://stablecoins.llama.fi/stablecoins?includePrices=false", headers={"User-Agent": ua})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+        assets = data.get("peggedAssets") or []
+        total_b = 0.0
+        usdt_b = 0.0
+        usdc_b = 0.0
+        for a in assets:
+            circ = float(((a.get("circulating") or {}).get("peggedUSD")) or 0.0)
+            total_b += circ / 1e9
+            sym = str(a.get("symbol") or "").upper()
+            if sym == "USDT":
+                usdt_b = circ / 1e9
+            elif sym == "USDC":
+                usdc_b = circ / 1e9
+        if total_b > 0:
+            out["stablecoin_total_b"] = round(total_b, 2)
+            out["usdt_b"] = round(usdt_b, 2)
+            out["usdc_b"] = round(usdc_b, 2)
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request("https://api.llama.fi/v2/chains", headers={"User-Agent": ua})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            chains = json.load(resp)
+        if isinstance(chains, list):
+            by_name = {str(c.get("name") or ""): float(c.get("tvl") or 0.0) for c in chains}
+            if by_name.get("Ethereum"):
+                out["eth_tvl_b"] = round(by_name["Ethereum"] / 1e9, 2)
+            if by_name.get("Solana"):
+                out["sol_tvl_b"] = round(by_name["Solana"] / 1e9, 2)
+    except Exception:
+        pass
+    return out
+
+
+def _fetch_okx_funding_one(pair: tuple[str, str]) -> dict | None:
+    inst_id, label = pair
+    ua = "Mozilla/5.0 personal-analysis/0.2"
+    try:
+        req = urllib.request.Request(
+            f"https://www.okx.com/api/v5/public/funding-rate?instId={urllib.parse.quote(inst_id)}",
+            headers={"User-Agent": ua},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.load(resp)
+        if data.get("code") != "0" or not isinstance(data.get("data"), list) or not data["data"]:
+            return None
+        row = data["data"][0]
+        fr = float(row.get("fundingRate", 0.0)) * 100.0
+        out: dict = {"symbol": label, "funding_pct": round(fr, 4)}
+        try:
+            req_oi = urllib.request.Request(
+                f"https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId={urllib.parse.quote(inst_id)}",
+                headers={"User-Agent": ua},
+            )
+            with urllib.request.urlopen(req_oi, timeout=8) as resp_oi:
+                oi_data = json.load(resp_oi)
+            if oi_data.get("code") == "0" and oi_data.get("data"):
+                oi_usd = float(oi_data["data"][0].get("oiUsd") or 0.0)
+                if oi_usd > 0:
+                    out["oi_usd_b"] = round(oi_usd / 1e9, 2)
+        except Exception:
+            pass
+        return out
+    except Exception:
+        return None
+
+
 def fetch_market_snapshot() -> dict:
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(8) as pool:
         yf_futures = list(pool.map(_fetch_yahoo_one, YAHOO_SYMBOLS))
+        okx_futures = list(
+            pool.map(
+                _fetch_okx_funding_one,
+                [("BTC-USDT-SWAP", "BTC"), ("ETH-USDT-SWAP", "ETH"), ("SOL-USDT-SWAP", "SOL")],
+            )
+        )
         sina_rows = _fetch_sina_cn_hk()
         fng = _fetch_fear_greed()
+        llama = _fetch_defillama_liquidity()
 
     items = [r for r in yf_futures if r] + sina_rows
+    funding = [r for r in okx_futures if r]
+    liquidity: dict = {}
+    if llama:
+        liquidity.update(llama)
+    if funding:
+        liquidity["okx_funding"] = funding
     return {
         "updated": datetime.now(CST).strftime("%Y-%m-%d %H:%M"),
         "items": items,
         "fear_greed": fng,
-        "note": "每小时自动更新 · 仅作公开收盘/延迟快照参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。",
+        "liquidity": liquidity if liquidity else None,
+        "note": "每小时自动更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。",
     }
 
 

@@ -33,12 +33,13 @@ raw = (directory / "feed.json").read_text(encoding="utf-8")
 assert (directory / "feed.js").read_text(encoding="utf-8") == "window.PULSE=" + raw + ";\n"
 
 feed = json.loads(raw)
-assert feed["stories"] and 1 <= len(feed["picks"]) <= 5
+assert feed["stories"] and 1 <= len(feed["picks"]) <= 8
 assert sum(s["count"] for s in feed["sources"]) == len(feed["stories"])
 assert len({s["url"] for s in feed["stories"]}) == len(feed["stories"])
 assert all(s["url"].startswith(("https://", "http://")) for s in feed["stories"])
 
-assert "ifanr" not in {s["id"] for s in feed["sources"]}, "ifanr should be removed"
+for removed in ("ifanr", "leiphone", "solidot", "ithome", "cointelegraph", "ftchinese"):
+    assert removed not in {s["id"] for s in feed["sources"]}, f"{removed} should be removed"
 assert isinstance(feed.get("hot_ids"), list) and feed["hot_ids"], "hot_ids must be populated"
 assert all("hot" in s and "score" in s["hot"] and "score_24h" in s["hot"] and "score_7d" in s["hot"] and "has_signal" in s["hot"] for s in feed["stories"]), "every story must include upgraded hot metadata"
 assert isinstance(feed.get("hot_topics"), list), "hot_topics must be a list"
@@ -53,22 +54,22 @@ clustered = cluster_duplicate_events(
         {
             "id": "a1", "title": "OpenAI and Etched build Kimi-K3 kernel", "orig_title": "OpenAI and Etched build Kimi-K3 kernel",
             "url": "https://example.com/1", "source": "techmeme", "source_name": "Techmeme 科技聚合",
-            "time": "2026-12-19T10:00:00+08:00", "kind": "聚合", "max_items": 5, "also_reported_by": [],
+            "time": "2026-12-19T10:00:00+08:00", "kind": "聚合", "max_items": 5, "also_reported_by": [], "tags": [0], "tickers": [],
         },
         {
             "id": "a2", "title": "From better models to faster inference with Etched", "orig_title": "From better models to faster inference with Etched",
             "url": "https://example.com/2", "source": "openai_news", "source_name": "OpenAI 官方",
-            "time": "2026-12-19T08:00:00+08:00", "kind": "官方", "max_items": 4, "also_reported_by": [],
+            "time": "2026-12-19T08:00:00+08:00", "kind": "官方", "max_items": 4, "also_reported_by": [], "tags": [0], "tickers": [],
         },
         {
             "id": "a3", "title": "OpenAI 联合 Etched 芯片测试", "orig_title": "OpenAI 联合 Etched 芯片测试",
-            "url": "https://example.com/3", "source": "ithome", "source_name": "IT之家",
-            "time": "2026-12-19T12:00:00+08:00", "kind": "媒体", "max_items": 3, "also_reported_by": [],
+            "url": "https://example.com/3", "source": "qbit", "source_name": "量子位",
+            "time": "2026-12-19T12:00:00+08:00", "kind": "媒体", "max_items": 3, "also_reported_by": [], "tags": [0, 1], "tickers": [],
         },
     ]
 )
 assert len(clustered) == 1 and clustered[0]["source"] == "openai_news"
-assert set(clustered[0]["also_reported_by"]) == {"Techmeme 科技聚合", "IT之家"}
+assert set(clustered[0]["also_reported_by"]) == {"Techmeme 科技聚合", "量子位"}
 
 # Verify UI chrome is Chinese-first and static assets are cache-busted
 index_html = (directory / "index.html").read_text(encoding="utf-8")
@@ -195,7 +196,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ]
     calls: list[str] = []
 
-    def fake_analyze(story, source_name, user_agent):
+    def fake_analyze(story, source_name, user_agent, sleep_fn=None, force_model=None, analyzer_note=""):
         calls.append(story["id"])
         if story["id"] == "zh2":
             raise RateLimitError("HTTP 429: per day quota", is_daily_quota=True)
@@ -205,7 +206,7 @@ with tempfile.TemporaryDirectory() as tmp:
         out["verified_at"] = "2026-12-19 14:55 CST"
         return out
 
-    with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "AI_CACHE_PATH": str(rt_cache)}), patch(
+    with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "GEMINI_FALLBACK_MODEL": "", "AI_CACHE_PATH": str(rt_cache)}), patch(
         "analyze_public.analyze_story_with_env", side_effect=fake_analyze
     ):
         stats = apply_cached_or_live_analyses(
@@ -225,6 +226,31 @@ with tempfile.TemporaryDirectory() as tmp:
     from analyze_public import cache_key_for_story, load_cache
     assert cache_key_for_story(stories[0]) in merged
     assert len(merged) == len(load_cache()) + 1
+
+# Verify daily 429 hands off cleanly to GEMINI_FALLBACK_MODEL when configured
+with tempfile.TemporaryDirectory() as tmp2:
+    fb_cache = Path(tmp2) / "ai-cache-fb.json"
+    fb_models: list[str] = []
+
+    def fake_handoff(story, source_name, user_agent, sleep_fn=None, force_model=None, analyzer_note=""):
+        fb_models.append(force_model or "gemini-helium")
+        if not force_model:
+            raise RateLimitError("HTTP 429: per day quota", is_daily_quota=True)
+        out = dict(sample_analysis)
+        out["source_title"] = story["orig_title"]
+        out["analyzer"] = f"Gemini API（{force_model} · medium，{analyzer_note}）"
+        out["verified_at"] = "2026-12-19 20:05 CST"
+        return out
+
+    handoff_stories = [
+        {"id": "h1", "title": "English title one", "orig_title": "English title one", "url": "https://example.com/h1", "source": "techmeme", "time": "2026-12-19T14:00:00+08:00", "kind": "聚合", "summary": "s1", "raw_summary": "s1", "translated": False, "analysis": None},
+        {"id": "h2", "title": "English title two", "orig_title": "English title two", "url": "https://example.com/h2", "source": "techmeme", "time": "2026-12-19T13:00:00+08:00", "kind": "聚合", "summary": "s2", "raw_summary": "s2", "translated": False, "analysis": None},
+    ]
+    with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "GEMINI_FALLBACK_MODEL": "gemini-3.8-flash", "AI_CACHE_PATH": str(fb_cache)}), patch(
+        "analyze_public.analyze_story_with_env", side_effect=fake_handoff
+    ):
+        fb_stats = apply_cached_or_live_analyses(handoff_stories, pick_ids=["h1"], source_names={"techmeme": "Techmeme"}, user_agent="ua", max_live_calls=0, persist_cache=True, interval_sec=0.0, sleep_fn=lambda _: None)
+    assert fb_stats["live_done"] == 2 and fb_stats["fallback_done"] == 2 and fb_models == ["gemini-helium", "gemini-3.8-flash", "gemini-3.8-flash"], (fb_stats, fb_models)
 
 # Verify 503 transient retry and fallback model selection
 retry_story = {

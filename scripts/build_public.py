@@ -1,13 +1,14 @@
-"""Build the all-Chinese public Pulse site from curated high-signal feeds,
-cross-source event clustering, zero-token market snapshots, and AI analysis cache.
+"""Build the all-Chinese public Pulse intelligence hub from curated Tier-1 feeds,
+SEC EDGAR modern JSON API, Wallstreetcn JSON API, cross-source bilingual clustering,
+multi-platform discussion heat, zero-token market & crypto liquidity snapshots,
+and tiered Gemini AI analysis + Executive Brief.
 
-No local account data, private positions, or secrets are ever included.
+No local account data, private positions, copy-trading relations, or secrets are included.
 """
 
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import math
 import os
@@ -20,7 +21,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from analyze_public import apply_cached_or_live_analyses, has_chinese
+from analyze_public import (
+    apply_cached_or_live_analyses,
+    generate_daily_overview,
+    has_chinese,
+    translate_external_hot,
+)
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
 from market_snapshot import fetch_market_snapshot
 
@@ -28,28 +34,32 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "reports/live/pages"
 CONFIG = load_json(ROOT / "config/sources.json")
 
-CN_SOURCE_IDS = {"ithome", "qbit", "infoq_cn", "solidot", "panews", "ftchinese", "leiphone"}
+BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+CN_SOURCE_IDS = {"infoq_cn", "panews", "qbit", "wscn_articles", "wscn_lives", "chinanews_finance"}
+OFFICIAL_IDS = {"openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth"}
 
 TOPICS = ["AI 科技", "芯片与美股", "加密市场", "宏观经济"]
 
 CHIPS = re.compile(
-    r"NVIDIA|Micron|NVDA|HBM|DRAM|GPU|AMD\b|AVGO|Broadcom|TSMC|ASML|NASDAQ|S&P 500|SOXL|SOX\b|Etched|"
-    r"semiconductor|chipmaker|memory chip|data center|英伟达|半导体|美光|台积电|芯片|纳斯达克|标普|科创50|算力|晶圆|光刻",
+    r"NVIDIA|Micron|NVDA|HBM|DRAM|GPU|AMD\b|AVGO|Broadcom|TSMC|\bTSM\b|ASML|NASDAQ|S&P 500|SOXL|SOX\b|Etched|"
+    r"semiconductor|chipmaker|memory chip|data center|foundry|lithography|export control|"
+    r"英伟达|半导体|美光|台积电|博通|阿斯麦|芯片|纳斯达克|纳指|标普|科创50|算力|晶圆|光刻|数据中心",
     re.I,
 )
 CRYPTO = re.compile(
-    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC|ETF|ether)\b|crypto|aave|uniswap|defi|stablecoin|"
-    r"blockchain|比特币|以太坊|稳定币|加密货币|区块链|爆仓|链上|巨鲸|加密",
+    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC|ETF|ether|defi|tvl)\b|crypto|aave|uniswap|stablecoin|"
+    r"blockchain|on-?chain|whale|glassnode|funding rate|liquidation|"
+    r"比特币|以太坊|稳定币|加密货币|区块链|爆仓|链上|巨鲸|加密|资金费率|鲸鱼",
     re.I,
 )
 AI = re.compile(
     r"GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|\bAgent\b|DeepSeek|MiniMax|Qwen|\bMuse\b|"
-    r"Llama|Mistral|LLM|AI model|AI 模型|大模型|开源模型|人工智能|机器学习|AI 编程|智能体|推理模型|语言模型|多模态|算力",
+    r"Llama|Mistral|LLM|AI model|AI 模型|大模型|开源模型|人工智能|机器学习|AI 编程|智能体|推理模型|语言模型|多模态|算力|强化学习|RLHF|Agentic",
     re.I,
 )
 MACRO = re.compile(
-    r"美联储|央行|降息|加息|利率|通胀|非农|CPI|PCE|FOMC|恒生科技|沪深300|创业板指|科创50|A股|港股|国债|关税|出口管制|"
-    r"Federal Reserve|interest rate|inflation|payroll|treasury|tariff|export control|Bank of Japan|ECB|stock market|S&P|Nasdaq|Dow\b|Fed\b",
+    r"美联储|央行|降息|降准|加息|利率|通胀|非农|CPI|PCE|FOMC|恒生科技|沪深300|创业板指|科创50|A股|港股|国债|关税|出口管制|日元|美债|高盛|摩根|"
+    r"Federal Reserve|interest rate|inflation|payroll|treasury|tariff|Bank of Japan|ECB|stock market|S&P|Nasdaq|Dow\b|Fed\b|bond yield|rate cut|rate hike",
     re.I,
 )
 
@@ -58,30 +68,42 @@ FED_ALLOW = re.compile(
     r"Chair Powell|Powell|speech|testimony|economic projections|Beige Book|reserve|capital requirement",
     re.I,
 )
-
-NOISE = re.compile(
-    r"低过\s*11\.11|元\s*/\s*月|领券|大促|特惠|限时补贴|最会买|好价|"
-    r"金毛犬|喂鸡|毁掉我|比《GTA》还魔幻|"
-    r"what happened in crypto today|^Live updates:|Crypto for Advisors|year in summary|"
-    r"PerfectTed|small wealth firm|Market beyond your means|Global post-election report|"
-    r"Arabic ASR|Memo Series|robot arm from an 8 GB|"
-    r"enforcement action|Heritage State Bank|Peoples-Marion|consent order",
+SCMP_ALLOW = re.compile(
+    r"Nvidia|Micron|AMD|TSMC|ASML|SMIC|HBM|chip|semiconductor|AI\b|DeepSeek|Qwen|Tencent|Alibaba|Huawei|Hang Seng|export control|tariff|GPU",
+    re.I,
+)
+CHINANEWS_ALLOW = re.compile(
+    r"A股|沪深300|创业板|科创|恒生科技|港股|芯片|半导体|人工智能|AI|大模型|算力|美联储|央行|降息|降准|通胀|美股|纳斯达克|比特币|加密",
+    re.I,
+)
+WSCN_LIVE_ALLOW = re.compile(
+    r"英伟达|NVDA|美光|AMD|博通|台积电|ASML|Anthropic|OpenAI|Gemini|DeepSeek|Claude|SOXL|费城半导体|纳斯达克|纳指|标普500|"
+    r"比特币|BTC|以太坊|ETH|Solana|SOL|美联储|FOMC|鲍威尔|CPI|非农|降息|加息|恒生科技|科创50|创业板指|沪深300|巨鲸|ETF净流入|ETF净流出",
     re.I,
 )
 
-SEC_TITLES_ZH = [
-    (r"^8-K\b", "重大事项临时报告（Form 8-K）"),
-    (r"^10-Q\b", "季度财务报告（Form 10-Q）"),
-    (r"^10-K\b", "年度财务报告（Form 10-K）"),
-    (r"^S-1\b", "上市注册声明（Form S-1）"),
-    (r"^424B\d*\b", "招股书补充文件（424B）"),
-    (r"^6-K\b", "外国发行人临时报告（Form 6-K）"),
-    (r"^4\s*-\s*Statement of changes", "高管/大股东持股变动申报（Form 4）"),
-]
+NOISE = re.compile(
+    r"低过\s*11\.11|元\s*/\s*月|领券|大促|特惠|限时补贴|最会买|好价|"
+    r"what happened in crypto today|^Live updates:|Crypto for Advisors|year in summary|"
+    r"PerfectTed|small wealth firm|Market beyond your means|Global post-election report|"
+    r"Arabic ASR|Memo Series|robot arm from an 8 GB|"
+    r"enforcement action|Heritage State Bank|Peoples-Marion|consent order|noodle battery",
+    re.I,
+)
 
-# High-precision event cluster signatures for bilingual cross-source deduplication.
+SEC_FORM_LABELS = {
+    "8-K": "重大事项临时报告（Form 8-K）",
+    "8-K/A": "重大事项修订报告（Form 8-K/A）",
+    "10-Q": "季度财务报告（Form 10-Q）",
+    "10-K": "年度财务报告（Form 10-K）",
+    "S-1": "上市注册声明（Form S-1）",
+    "6-K": "外国发行人临时报告（Form 6-K）",
+    "20-F": "外国发行人年报（Form 20-F）",
+    "4": "高管/大股东持股变动（Form 4）",
+}
+
 EVENT_SIGNATURES = [
-    ("anthropic_pretraining_block", re.compile(r"anthropic|claude", re.I), re.compile(r"pretraining|预训练|opus", re.I)),
+    ("anthropic_pretraining_block", re.compile(r"anthropic|claude", re.I), re.compile(r"pretraining|预训练|opus|safeguards", re.I)),
     ("openai_etched_kernel", re.compile(r"openai", re.I), re.compile(r"etched|kimi-k3", re.I)),
     ("openai_codex_oversight", re.compile(r"openai|codex", re.I), re.compile(r"oversight|43%|16x|监督", re.I)),
     ("meta_muse_glimmer", re.compile(r"meta", re.I), re.compile(r"glimmer|32gb|1\.5", re.I)),
@@ -91,146 +113,308 @@ EVENT_SIGNATURES = [
     ("openai_gpt_live_12", re.compile(r"gpt-live-1\.2", re.I), re.compile(r"video|duplex|视频|全双工|打电话", re.I)),
     ("base_quantum_coalition", re.compile(r"\bbase\b", re.I), re.compile(r"quantum|量子", re.I)),
     ("anthropic_2t_mcap", re.compile(r"anthropic|\bant\b", re.I), re.compile(r"2t|2\s*万亿|2\s*trillion|12\.78%", re.I)),
+    ("microsoft_pqc_2027", re.compile(r"microsoft|微软", re.I), re.compile(r"quantum|后量子|2027|nsa", re.I)),
 ]
 
-KIND_PRIORITY = {"监管": 4, "官方": 3, "媒体": 2, "聚合": 1}
+KIND_PRIORITY = {"监管": 5, "官方": 4, "镜像": 3, "研究": 3, "媒体": 2, "聚合": 1}
+
+TICKER_PATTERNS = [
+    ("NVDA", re.compile(r"\bnvidia\b|\bnvda\b|英伟达", re.I)),
+    ("MU", re.compile(r"\bmicron\b|\bmu\b|美光", re.I)),
+    ("ANT", re.compile(r"\banthropic\b|\bant\b", re.I)),
+    ("SOXL", re.compile(r"\bsoxl\b|三倍做多半导体|费城半导体|nyse半导体", re.I)),
+    ("^NDX", re.compile(r"nasdaq[- ]?100|纳斯达克\s*100|纳指\s*100", re.I)),
+    ("^GSPC", re.compile(r"s&p\s*500|标普\s*500", re.I)),
+    ("BTC-USD", re.compile(r"\bbitcoin\b|\bbtc\b|比特币", re.I)),
+    ("ETH-USD", re.compile(r"\bethereum\b|\beth\b|以太坊", re.I)),
+    ("SOL-USD", re.compile(r"\bsolana\b|\bsol\b", re.I)),
+    ("000300", re.compile(r"沪深\s*300", re.I)),
+    ("399006", re.compile(r"创业板", re.I)),
+    ("000688", re.compile(r"科创\s*50|科创板", re.I)),
+    ("HSTECH", re.compile(r"恒生科技", re.I)),
+]
+
+EXTERNAL_RELEVANT = re.compile(
+    r"AI\b|LLM|GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|DeepSeek|MiniMax|Qwen|Llama|Mistral|Agent|"
+    r"NVIDIA|NVDA|Micron|\bMU\b|AMD\b|TSMC|ASML|GPU|HBM|DRAM|semiconductor|chip|cuda|TPU|Etched|inference|model|"
+    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC)\b|crypto|blockchain|stablecoin|defi|quantum|"
+    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|SOXL",
+    re.I,
+)
+
+TOPIC_ENTITIES = [
+    ("Anthropic / ANT", "Anthropic", re.compile(r"anthropic|\bANT\b", re.I)),
+    ("OpenAI", "OpenAI", re.compile(r"openai|gpt-live|codex", re.I)),
+    ("Gemini / Google", "Gemini", re.compile(r"gemini|deepmind|helium", re.I)),
+    ("Bitcoin / BTC", "BTC", re.compile(r"bitcoin|\bBTC\b|比特币", re.I)),
+    ("Nvidia / NVDA", "Nvidia", re.compile(r"nvidia|\bNVDA\b|英伟达", re.I)),
+    ("Micron / MU", "Micron", re.compile(r"micron|\bMU\b|美光", re.I)),
+    ("AMD / AVGO / TSM", "TSMC", re.compile(r"\bAMD\b|\bAVGO\b|Broadcom|\bTSM\b|TSMC|ASML|台积电|博通|阿斯麦", re.I)),
+    ("DeepSeek", "DeepSeek", re.compile(r"deepseek", re.I)),
+    ("Ethereum / ETH", "ETH", re.compile(r"ethereum|\bETH\b|以太坊", re.I)),
+    ("Solana / SOL", "SOL", re.compile(r"solana|\bSOL\b", re.I)),
+    ("美联储 / 宏观", "美联储", re.compile(r"federal reserve|fomc|powell|美联储|加息|降息|通胀|boj|japan", re.I)),
+    ("纳指 / 半导体", "纳斯达克", re.compile(r"nasdaq|s&p|soxl|semiconductor|纳斯达克|标普|半导体|科创50|恒生科技", re.I)),
+]
+
+RESEARCH_IDS = {
+    "semianalysis", "stratechery", "import_ai", "interconnects", "ahead_of_ai",
+    "dwarkesh", "lilian_weng", "latent_space", "glassnode_research", "coinmetrics_sub",
+    "arthur_hayes", "a16zcrypto",
+}
 
 
-def topic(sid: str, title: str) -> int | None:
+def extract_tags(sid: str, title: str) -> list[int]:
+    """Return ordered list of matching category indices (0=AI, 1=Chips/US, 2=Crypto, 3=Macro)."""
     if sid == "fed_press":
-        return 3 if FED_ALLOW.search(title) else None
-    if sid.startswith("sec_") or sid in ("nvidia_news", "semianalysis"):
-        return 1
-    if sid in ("the_block", "dl_news", "ethereum_blog"):
-        return 2
-    if sid == "panews":
-        if CRYPTO.search(title):
-            return 2
-        if CHIPS.search(title):
-            return 1
-        if MACRO.search(title):
-            return 3
-        if AI.search(title):
-            return 0
-        return 2
-    if CRYPTO.search(title):
-        return 2
-    if sid in ("cnbc_top", "marketwatch", "ftchinese"):
-        if CHIPS.search(title):
-            return 1
-        if AI.search(title):
-            return 0
-        if MACRO.search(title):
-            return 3
-        return None
+        return [3] if FED_ALLOW.search(title) else []
+    if sid == "scmp_tech" and not SCMP_ALLOW.search(title):
+        return []
+    if sid == "chinanews_finance" and not CHINANEWS_ALLOW.search(title):
+        return []
+    if sid == "wscn_lives" and not WSCN_LIVE_ALLOW.search(title):
+        return []
+
+    tags: list[int] = []
+    if AI.search(title):
+        tags.append(0)
     if CHIPS.search(title):
-        return 1
+        tags.append(1)
+    if CRYPTO.search(title):
+        tags.append(2)
     if MACRO.search(title):
-        return 3
-    if AI.search(title) or sid in ("openai_news", "deepmind_blog", "import_ai", "the_verge_ai"):
-        return 0
-    return None
+        tags.append(3)
+
+    if sid.startswith("sec_") and 1 not in tags:
+        tags.insert(0, 1)
+    elif sid in ("nvidia_news", "semianalysis") and 1 not in tags:
+        tags.insert(0, 1)
+    elif sid in ("the_block", "dl_news", "ethereum_blog", "glassnode_research", "coinmetrics_sub", "a16zcrypto", "arthur_hayes", "vitalik_eth") and 2 not in tags:
+        tags.insert(0, 2)
+    elif sid == "panews" and not tags:
+        tags.append(2)
+    elif sid in ("openai_news", "google_ai_blog", "deepmind_blog", "anthropic_mirror", "anthropic_eng_mirror", "latent_space", "import_ai", "interconnects", "ahead_of_ai", "dwarkesh", "lilian_weng", "the_verge_ai") and 0 not in tags:
+        tags.insert(0, 0)
+    elif sid in ("wscn_articles", "cnbc_top", "marketwatch", "ft_tech", "stratechery", "cnbc_tech"):
+        return tags[:3]
+    elif sid in ("infoq_cn", "qbit", "simon_willison", "hf_blog", "coindesk", "techmeme"):
+        return tags[:3]
+
+    return tags[:3]
 
 
-def translate_sec_title(sid: str, name: str, title: str) -> tuple[str, bool]:
-    if not sid.startswith("sec_"):
-        return title, False
+def extract_tickers(title: str, sid: str) -> list[str]:
+    found: list[str] = []
+    for sym, pat in TICKER_PATTERNS:
+        if pat.search(title):
+            found.append(sym)
+    # Always attach ticker for SEC issuer filings
+    sec_map = {"sec_nvda": "NVDA", "sec_mu": "MU", "sec_ant": "ANT"}
+    if sid in sec_map and sec_map[sid] not in found:
+        found.insert(0, sec_map[sid])
+    return found[:3]
+
+
+def _source_kind(src: dict) -> str:
+    sid = src["id"]
+    if src.get("is_aggregator"):
+        return "聚合"
+    if src.get("is_mirror"):
+        return "镜像"
+    if sid.startswith("sec_"):
+        return "监管"
+    if sid in OFFICIAL_IDS:
+        return "官方"
+    if sid in RESEARCH_IDS:
+        return "研究"
+    return "媒体"
+
+
+def _fetch_sec_json(src: dict, now: datetime) -> list[dict]:
+    sid = src["id"]
+    name = src["name"]
+    cik = src["cik"]
+    raw = fetch_raw_bytes(src["url"], CONFIG["user_agent"], 18)
+    data = json.loads(raw.decode("utf-8"))
+    rec = (data.get("filings") or {}).get("recent") or {}
+    forms = rec.get("form") or []
+    dates = rec.get("filingDate") or []
+    accs = rec.get("accessionNumber") or []
+    docs = rec.get("primaryDocument") or []
     company = name.replace("美国证监会 · ", "")
-    for pat, label in SEC_TITLES_ZH:
-        if re.search(pat, title, re.I):
-            return f"{company} 提交{label}", True
-    return title, False
+    cik_num = str(int(cik))
+    rows: list[dict] = []
+    for form, fdate, acc, doc in zip(forms, dates, accs, docs):
+        form_s = str(form).strip()
+        if form_s not in SEC_FORM_LABELS:
+            continue
+        try:
+            ts = datetime.strptime(f"{fdate} 12:00", "%Y-%m-%d %H:%M").replace(tzinfo=CST)
+        except ValueError:
+            continue
+        if not (now - timedelta(days=7) <= ts <= now + timedelta(hours=12)):
+            continue
+        acc_clean = str(acc).replace("-", "")
+        link = f"https://www.sec.gov/Archives/edgar/data/{cik_num}/{acc_clean}/{doc}" if doc else f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}"
+        zh_title = f"{company} 提交{SEC_FORM_LABELS[form_s]}"
+        snippet = f"申报日期：{fdate}；表单：{form_s}；归档号：{acc}（SEC EDGAR 官方 JSON 披露）"
+        tags = extract_tags(sid, zh_title)
+        rows.append(
+            {
+                "id": sha256_text(link)[:16],
+                "title": zh_title,
+                "orig_title": f"{form_s} - {company} ({fdate})",
+                "url": link,
+                "source": sid,
+                "source_name": name,
+                "time": min(ts, now).isoformat(),
+                "category": tags[0] if tags else 1,
+                "tags": tags or [1],
+                "tickers": extract_tickers(zh_title, sid),
+                "kind": "监管",
+                "summary": snippet,
+                "raw_summary": snippet,
+                "translated": True,
+                "analysis": None,
+                "also_reported_by": [],
+                "max_items": int(src.get("max_items", 2)),
+            }
+        )
+        if len(rows) >= 6:
+            break
+    return rows
 
 
-def translate_sec_summary(raw: str) -> str:
-    if not raw:
-        return ""
-    filed = re.search(r"Filed:\s*([0-9-]+)", raw)
-    acc = re.search(r"AccNo:\s*([0-9-]+)", raw)
-    parts = []
-    if filed:
-        parts.append(f"申报日期：{filed.group(1)}")
-    if acc:
-        parts.append(f"归档号：{acc.group(1)}")
-    if "Item 2.02" in raw:
-        parts.append("含经营业绩与财务状况披露（Item 2.02）")
-    if "Item 1.01" in raw:
-        parts.append("含重大协议签署（Item 1.01）")
-    if "Item 9.01" in raw:
-        parts.append("附财务报表及附件（Item 9.01）")
-    return "；".join(parts) if parts else raw
+def _fetch_wscn(src: dict, now: datetime) -> list[dict]:
+    sid = src["id"]
+    name = src["name"]
+    raw = fetch_raw_bytes(src["url"], BROWSER_UA, 15)
+    data = json.loads(raw.decode("utf-8"))
+    if data.get("code") != 20000:
+        raise ValueError(f"WSCN unexpected code {data.get('code')}")
+    items = (data.get("data") or {}).get("items") or []
+    rows: list[dict] = []
+    for entry in items:
+        it = entry.get("resource") if isinstance(entry, dict) and "resource" in entry else entry
+        if not isinstance(it, dict):
+            continue
+        link = str(it.get("uri") or "").strip()
+        if not link.startswith("https://"):
+            continue
+        ts_raw = it.get("display_time")
+        if not ts_raw:
+            continue
+        ts = datetime.fromtimestamp(int(ts_raw), tz=CST)
+        if not (now - timedelta(days=7) <= ts <= now + timedelta(minutes=10)):
+            continue
+        if sid == "wscn_lives":
+            body = re.sub(r"<[^>]+>", "", str(it.get("content_text") or "")).strip()
+            if len(body) < 16:
+                continue
+            title = (str(it.get("title") or "").strip() or body[:72] + ("…" if len(body) > 72 else ""))
+            snippet = body[:180] + ("…" if len(body) > 180 else "")
+        else:
+            title = str(it.get("title") or "").strip()
+            snippet = re.sub(r"<[^>]+>", "", str(it.get("content_short") or it.get("content_text") or "")).strip()[:180]
+            if not title:
+                continue
+        if NOISE.search(title):
+            continue
+        tags = extract_tags(sid, f"{title} {snippet[:80]}")
+        if not tags:
+            continue
+        rows.append(
+            {
+                "id": sha256_text(link)[:16],
+                "title": title[:190],
+                "orig_title": title[:220],
+                "url": link,
+                "source": sid,
+                "source_name": name,
+                "time": min(ts, now).isoformat(),
+                "category": tags[0],
+                "tags": tags,
+                "tickers": extract_tickers(f"{title} {snippet[:80]}", sid),
+                "kind": "媒体",
+                "summary": snippet,
+                "raw_summary": snippet[:400],
+                "translated": True,
+                "analysis": None,
+                "also_reported_by": [],
+                "max_items": int(src.get("max_items", 3)),
+            }
+        )
+    return rows
 
 
 def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
     sid = src["id"]
     name = src["name"]
-    url = src["url"]
-    is_agg = bool(src.get("is_aggregator", False))
+    fmt = src.get("format", "rss")
     result = {"name": name, "id": sid, "status": "ok", "count": 0}
     try:
-        # Keep polite contact User-Agent for SEC EDGAR; some CN RSS hosts reject generic bot UAs.
-        ua = CONFIG["user_agent"]
-        if sid in ("infoq_cn", "panews", "leiphone", "ftchinese"):
-            ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-        raw = fetch_raw_bytes(url, ua, 15)
-        items = parse_feed_xml(raw, sid, name, int(src.get("tier", 2)), src.get("category", "general"), limit=40, is_aggregator=is_agg)
+        if fmt == "sec_json":
+            return result, _fetch_sec_json(src, now)
+        if fmt in ("wscn_articles", "wscn_lives"):
+            return result, _fetch_wscn(src, now)
+
+        # Keep polite contact UA for SEC; use browser UA for Substack/Glassnode/CN/FT/SCMP hosts.
+        ua = CONFIG["user_agent"] if sid.startswith("sec_") else BROWSER_UA
+        timeout = 25 if sid in ("import_ai", "ahead_of_ai", "dwarkesh", "arthur_hayes", "coinmetrics_sub", "latent_space") else 16
+        raw = fetch_raw_bytes(src["url"], ua, timeout)
+        items = parse_feed_xml(
+            raw,
+            sid,
+            name,
+            int(src.get("tier", 2)),
+            src.get("category", "general"),
+            limit=35,
+            is_aggregator=bool(src.get("is_aggregator", False)),
+        )
     except Exception as exc:
         print(f"{name} ({sid}) {type(exc).__name__}")
         result["status"] = "failed"
         return result, []
 
+    kind = _source_kind(src)
     rows = []
     for item in items:
         orig_title = item.title.strip()
         if NOISE.search(orig_title):
             continue
-        cat = topic(sid, orig_title)
+        tags = extract_tags(sid, orig_title)
         try:
             ts = datetime.strptime(item.published_cst, "%Y-%m-%d %H:%M CST").replace(tzinfo=CST)
             link = urlsplit(item.link)
         except ValueError:
             continue
         if (
-            cat is None
+            not tags
             or link.scheme not in ("https", "http")
             or not link.hostname
             or link.username
-            or not now - timedelta(days=7) <= ts <= now
+            or not now - timedelta(days=7) <= ts <= now + timedelta(minutes=15)
         ):
             continue
-        if sid.startswith("sec_") and not re.match(r"^(8-K|10-[QK]|S-1|424B|6-K|4 )", orig_title):
-            continue
-
-        kind = (
-            "聚合"
-            if is_agg
-            else "监管"
-            if sid.startswith("sec_")
-            else "官方"
-            if sid in ("openai_news", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog")
-            else "媒体"
-        )
         raw_snippet = re.split(r"#欢迎|欢迎关注|本文来自", item.summary_display)[0].strip()
-        zh_title, sec_translated = translate_sec_title(sid, name, orig_title)
-        if sid.startswith("sec_"):
-            snippet = translate_sec_summary(raw_snippet)
-        elif sid not in CN_SOURCE_IDS:
+        if sid not in CN_SOURCE_IDS:
             snippet = " ".join(raw_snippet.split()[:28])
-            snippet = snippet[:150] + ("…" if len(raw_snippet) > len(snippet) and snippet else "")
+            snippet = snippet[:155] + ("…" if len(raw_snippet) > len(snippet) and snippet else "")
         else:
-            snippet = raw_snippet[:140] + ("…" if len(raw_snippet) > 140 else "")
-
-        is_zh = sec_translated or has_chinese(zh_title, 2)
+            snippet = raw_snippet[:150] + ("…" if len(raw_snippet) > 150 else "")
+        is_zh = has_chinese(orig_title, 2)
         rows.append(
             {
                 "id": sha256_text(item.link)[:16],
-                "title": zh_title[:190],
+                "title": orig_title[:190],
                 "orig_title": orig_title[:220],
                 "url": item.link,
                 "source": sid,
                 "source_name": name,
-                "time": ts.isoformat(),
-                "category": cat,
+                "time": min(ts, now).isoformat(),
+                "category": tags[0],
+                "tags": tags,
+                "tickers": extract_tickers(orig_title, sid),
                 "kind": kind,
                 "summary": snippet,
                 "raw_summary": raw_snippet[:400],
@@ -252,13 +436,17 @@ def _event_cluster_key(title: str) -> str | None:
 
 def _title_tokens(title: str) -> set[str]:
     low = title.lower()
-    ascii_words = {w for w in re.findall(r"[a-z0-9]{3,}", low) if w not in {"the", "and", "for", "with", "that", "from", "says", "new", "how", "why"}}
-    return ascii_words
+    stop = {"the", "and", "for", "with", "that", "from", "says", "new", "how", "why", "into", "over", "after", "about", "what"}
+    return {w for w in re.findall(r"[a-z0-9]{3,}", low) if w not in stop}
+
+
+def _zh_bigrams(title: str) -> set[str]:
+    zh_only = "".join(re.findall(r"[\u4e00-\u9fff]+", title))
+    return {zh_only[i : i + 2] for i in range(len(zh_only) - 1)} if len(zh_only) >= 4 else set()
 
 
 def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
-    """Deduplicate identical URLs/titles and merge cross-source coverage of the same event."""
-    # Prefer higher credibility first so official/regulatory sources become the canonical card.
+    """Deduplicate identical URLs/titles and merge bilingual cross-source coverage of the same event."""
     ordered = sorted(
         candidates,
         key=lambda r: (KIND_PRIORITY.get(r["kind"], 0), r["time"]),
@@ -278,25 +466,30 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
         matched_target: dict | None = None
         row_ts = datetime.fromisoformat(row["time"])
 
-        # 1) Curated bilingual signature match within 36 hours (include source_name so official blogs cluster cleanly)
         sig = _event_cluster_key(f"{row['source_name']} {row['orig_title']}")
         if sig and sig in sig_index:
             target = sig_index[sig]
-            if abs((datetime.fromisoformat(target["time"]) - row_ts).total_seconds()) <= 36 * 3600:
+            if abs((datetime.fromisoformat(target["time"]) - row_ts).total_seconds()) <= 48 * 3600:
                 matched_target = target
 
-        # 2) ASCII entity token Jaccard overlap for near-identical English stories within 24 hours
         if matched_target is None:
             t_tokens = _title_tokens(row["orig_title"])
-            if len(t_tokens) >= 4:
-                for target in kept:
-                    if abs((datetime.fromisoformat(target["time"]) - row_ts).total_seconds()) > 24 * 3600:
-                        continue
+            t_bi = _zh_bigrams(row["orig_title"])
+            for target in kept:
+                if abs((datetime.fromisoformat(target["time"]) - row_ts).total_seconds()) > 24 * 3600:
+                    continue
+                if len(t_tokens) >= 4:
                     k_tokens = _title_tokens(target["orig_title"])
                     if len(k_tokens) >= 4:
-                        inter = len(t_tokens & k_tokens)
                         union = len(t_tokens | k_tokens)
-                        if union > 0 and inter / union >= 0.58:
+                        if union > 0 and len(t_tokens & k_tokens) / union >= 0.52:
+                            matched_target = target
+                            break
+                if len(t_bi) >= 5:
+                    k_bi = _zh_bigrams(target["orig_title"])
+                    if len(k_bi) >= 5:
+                        union = len(t_bi | k_bi)
+                        if union > 0 and len(t_bi & k_bi) / union >= 0.48:
                             matched_target = target
                             break
 
@@ -304,6 +497,13 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
             src_label = row["source_name"]
             if src_label != matched_target["source_name"] and src_label not in matched_target["also_reported_by"]:
                 matched_target["also_reported_by"].append(src_label)
+            # Merge multi-category tags and tickers onto canonical card
+            for tg in row.get("tags") or []:
+                if tg not in matched_target["tags"]:
+                    matched_target["tags"].append(tg)
+            for tk in row.get("tickers") or []:
+                if tk not in matched_target["tickers"] and len(matched_target["tickers"]) < 4:
+                    matched_target["tickers"].append(tk)
             seen_ids.add(row["id"])
             seen_norm_titles.add(norm_title)
             continue
@@ -322,30 +522,6 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
     return kept
 
 
-EXTERNAL_RELEVANT = re.compile(
-    r"AI\b|LLM|GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|DeepSeek|MiniMax|Qwen|Llama|Mistral|Agent|"
-    r"NVIDIA|NVDA|Micron|\bMU\b|AMD\b|TSMC|ASML|GPU|HBM|DRAM|semiconductor|chip|cuda|TPU|Etched|inference|model|"
-    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC)\b|crypto|blockchain|stablecoin|defi|quantum|"
-    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|SOXL",
-    re.I,
-)
-
-TOPIC_ENTITIES = [
-    ("Anthropic / ANT", "Anthropic", re.compile(r"anthropic|\bANT\b", re.I)),
-    ("OpenAI", "OpenAI", re.compile(r"openai|gpt-live|codex", re.I)),
-    ("Gemini / Google", "Gemini", re.compile(r"gemini|deepmind|helium", re.I)),
-    ("Bitcoin / BTC", "BTC", re.compile(r"bitcoin|\bBTC\b|比特币", re.I)),
-    ("Nvidia / NVDA", "Nvidia", re.compile(r"nvidia|\bNVDA\b|英伟达", re.I)),
-    ("Micron / MU", "Micron", re.compile(r"micron|\bMU\b|美光", re.I)),
-    ("DeepSeek", "DeepSeek", re.compile(r"deepseek", re.I)),
-    ("Ethereum / ETH", "ETH", re.compile(r"ethereum|\bETH\b|以太坊", re.I)),
-    ("Solana / SOL", "SOL", re.compile(r"solana|\bSOL\b", re.I)),
-    ("Meta / Muse", "Meta", re.compile(r"\bmeta\b|muse|glimmer", re.I)),
-    ("美联储 / 宏观", "美联储", re.compile(r"federal reserve|fomc|powell|美联储|加息|降息|通胀|boj|japan", re.I)),
-    ("纳指 / 半导体", "纳斯达克", re.compile(r"nasdaq|s&p|soxl|semiconductor|纳斯达克|标普|半导体|科创50|恒生科技", re.I)),
-]
-
-
 def _parse_iso_to_cst(ts_str: str, fallback: datetime) -> datetime:
     if not ts_str:
         return fallback
@@ -359,17 +535,15 @@ def _parse_iso_to_cst(ts_str: str, fallback: datetime) -> datetime:
 
 
 def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict], list[dict]]:
-    """Best-effort fetch of real HN Algolia, Lobsters, and CoinGecko trending signals (0 AI tokens)."""
-    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+    """Fetch real HN Algolia, Lobsters, and CoinGecko trending signals (0 AI tokens)."""
     cutoff = int(time.time()) - 7 * 86400
-
     hn_by_id: dict[str, dict] = {}
     for hn_url in (
         "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30",
         f"https://hn.algolia.com/api/v1/search?tags=story&numericFilters=created_at_i>{cutoff},points>60&hitsPerPage=80",
     ):
         try:
-            data = json.loads(fetch_raw_bytes(hn_url, ua, 12).decode("utf-8"))
+            data = json.loads(fetch_raw_bytes(hn_url, BROWSER_UA, 12).decode("utf-8"))
         except Exception:
             continue
         for hit in data.get("hits", []):
@@ -400,7 +574,7 @@ def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict], lis
 
     lobsters: list[dict] = []
     try:
-        lb_data = json.loads(fetch_raw_bytes("https://lobste.rs/hottest.json", ua, 12).decode("utf-8"))
+        lb_data = json.loads(fetch_raw_bytes("https://lobste.rs/hottest.json", BROWSER_UA, 12).decode("utf-8"))
         if isinstance(lb_data, list):
             for it in lb_data[:30]:
                 title = str(it.get("title") or "").strip()
@@ -433,7 +607,7 @@ def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict], lis
 
     coin_trending: list[dict] = []
     try:
-        cg = json.loads(fetch_raw_bytes("https://api.coingecko.com/api/v3/search/trending", ua, 12).decode("utf-8"))
+        cg = json.loads(fetch_raw_bytes("https://api.coingecko.com/api/v3/search/trending", BROWSER_UA, 12).decode("utf-8"))
         for entry in (cg.get("coins") or [])[:6]:
             item = entry.get("item") or {}
             sym = str(item.get("symbol") or "").strip()
@@ -468,9 +642,8 @@ def _match_signal(row: dict, signals: list[dict]) -> dict | None:
         if r_sig and sig["sig"] == r_sig:
             return sig
         if len(r_tokens) >= 3 and len(sig["tokens"]) >= 3:
-            inter = len(r_tokens & sig["tokens"])
             union = len(r_tokens | sig["tokens"])
-            if union > 0 and inter / union >= 0.48:
+            if union > 0 and len(r_tokens & sig["tokens"]) / union >= 0.48:
                 return sig
     return None
 
@@ -481,7 +654,6 @@ def attach_hot_scores(
     hn_signals: list[dict],
     lobsters_signals: list[dict],
 ) -> tuple[list[str], list[dict]]:
-    """Attach logarithmic multi-platform heat scores and return (hot_ids, external_hot)."""
     for r in rows:
         orig_title = r.get("orig_title") or r["title"]
         sources_count = 1 + len(r.get("also_reported_by") or [])
@@ -495,7 +667,6 @@ def attach_hot_scores(
         age_hours = max(0.0, (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600)
         reasons: list[str] = []
 
-        # Logarithmic community engagement score (prevents one giant thread from dominating linearly)
         comm_eng = 0.0
         if matched_hn:
             pts, cmts = matched_hn["points"], matched_hn["comments"]
@@ -511,13 +682,12 @@ def attach_hot_scores(
             reasons.append(f"{sources_count} 家信源同步")
 
         authority = 0.0
-        if r["kind"] in ("官方", "监管"):
+        if r["kind"] in ("官方", "监管", "研究"):
             authority += 7.0
-            reasons.append("官方/监管一手")
-        if re.search(r"NVIDIA|NVDA|Micron|\bMU\b|Anthropic|\bANT\b|Bitcoin|BTC|ETH|SOL|SOXL", orig_title, re.I):
+            reasons.append(f"{r['kind']}一手" if r["kind"] != "研究" else "机构/学者深度")
+        if r.get("tickers"):
             authority += 5.0
 
-        # Two honest windows: 24h emphasizes velocity/freshness; 7d emphasizes sustained discussion mass.
         recency_24h = max(0.0, 26.0 - age_hours * 0.72) if age_hours <= 48 else 0.0
         recency_7d = max(0.0, 12.0 - age_hours * 0.06)
         raw_24h = (comm_eng + corrob) * (1.0 if age_hours <= 30 else 0.55) + authority + recency_24h
@@ -547,14 +717,9 @@ def attach_hot_scores(
                 hot_obj["lb_url"] = matched_lb["comments_url"]
         r["hot"] = hot_obj
 
-    by_hot = sorted(
-        rows,
-        key=lambda x: (int(x["hot"]["has_signal"]), x["hot"]["score_24h"], x["time"]),
-        reverse=True,
-    )
+    by_hot = sorted(rows, key=lambda x: (int(x["hot"]["has_signal"]), x["hot"]["score_24h"], x["time"]), reverse=True)
     hot_ids = [x["id"] for x in by_hot[:20]]
 
-    # Build real global community trending feed (domain-relevant HN + Lobsters threads)
     ext_candidates = []
     for sig in hn_signals + lobsters_signals:
         tag_text = " ".join(sig.get("tags") or [])
@@ -564,7 +729,6 @@ def attach_hot_scores(
         if sig["platform"] == "Lobsters":
             engagement *= 3
         ext_candidates.append((engagement, sig))
-
     ext_candidates.sort(key=lambda pair: (pair[0], pair[1]["time"]), reverse=True)
     external_hot: list[dict] = []
     seen_ext: set[str] = set()
@@ -592,19 +756,17 @@ def attach_hot_scores(
 
 
 def build_hot_topics(rows: list[dict]) -> list[dict]:
-    """Compute top recurring entities/topics from real collected stories."""
     results: list[dict] = []
     for label, query, pat in TOPIC_ENTITIES:
         matched = [r for r in rows if pat.search(f"{r.get('title', '')} {r.get('orig_title', '')}")]
         if len(matched) < 2:
             continue
-        unique_sources = len({r["source"] for r in matched})
         results.append(
             {
                 "label": label,
                 "query": query,
                 "count": len(matched),
-                "sources": unique_sources,
+                "sources": len({r["source"] for r in matched}),
             }
         )
     results.sort(key=lambda x: (x["count"], x["sources"]), reverse=True)
@@ -612,7 +774,6 @@ def build_hot_topics(rows: list[dict]) -> list[dict]:
 
 
 def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dict]:
-    """Merge current stories into per-day archive JSON files (YYYY-MM-DD.json) and index.json."""
     archive_dir.mkdir(parents=True, exist_ok=True)
     by_day: dict[str, list[dict]] = defaultdict(list)
     for row in public_rows:
@@ -645,15 +806,7 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
                 existing[rid] = row
         merged_rows = sorted(existing.values(), key=lambda x: x.get("time", ""), reverse=True)
         day_file.write_text(
-            json.dumps(
-                {
-                    "date": day,
-                    "count": len(merged_rows),
-                    "stories": merged_rows,
-                },
-                ensure_ascii=False,
-                separators=(",", ":"),
-            ).replace("<", "\\u003c"),
+            json.dumps({"date": day, "count": len(merged_rows), "stories": merged_rows}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
             encoding="utf-8",
         )
 
@@ -664,13 +817,17 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
             dates_list.append({"date": fp.stem, "count": int(payload.get("count", len(payload.get("stories", []))))})
         except Exception:
             continue
-    index_payload = {
-        "updated": datetime.now(CST).strftime("%Y-%m-%d %H:%M"),
-        "earliest": dates_list[-1]["date"] if dates_list else "",
-        "dates": dates_list,
-    }
     (archive_dir / "index.json").write_text(
-        json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(
+            {
+                "updated": datetime.now(CST).strftime("%Y-%m-%d %H:%M"),
+                "earliest": dates_list[-1]["date"] if dates_list else "",
+                "dates": dates_list,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
     return dates_list
@@ -681,7 +838,7 @@ def main() -> None:
     sources = [s for s in CONFIG["sources"] if s.get("enabled", True)]
 
     states, candidates = [], []
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(8) as pool:
         for state, batch in pool.map(lambda s: read_source(s, now), sources):
             states.append(state)
             candidates.extend(batch)
@@ -698,38 +855,32 @@ def main() -> None:
     hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
     hot_topics = build_hot_topics(rows)
 
-    def score(r: dict) -> float:
+    def pick_score(r: dict) -> float:
         age = (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600
         orig = r["orig_title"]
         bonus = 0.0
-        if r["kind"] in ("官方", "监管"):
-            bonus += 10
-        if r["also_reported_by"]:
-            bonus += min(len(r["also_reported_by"]) * 5, 12)
-        if r["source"] in ("semianalysis", "the_block", "cnbc_tech", "import_ai", "ftchinese", "infoq_cn", "panews", "qbit"):
-            bonus += 5
-        if re.search(
-            r"发布|开源|推出|更新|模型|财报|业绩|指引|市值|预训练|安全|8-K|10-Q|10-K|Helium|\bMuse\b|Opus|Etched|interest rate|rate|加息|降息|通胀",
-            orig,
-            re.I,
-        ):
+        if r["kind"] in ("监管", "官方"):
+            bonus += 11
+        elif r["kind"] in ("研究", "镜像"):
             bonus += 9
-        if re.search(r"NVIDIA|NVDA|Micron|\bMU\b|Anthropic|\bANT\b|Bitcoin|BTC|ETH|SOL|SOXL", orig, re.I):
+        if r["also_reported_by"]:
+            bonus += min(len(r["also_reported_by"]) * 6, 15)
+        if r["hot"].get("hn_points"):
+            bonus += min(math.log10(max(1, r["hot"]["hn_points"])) * 4.0, 12)
+        if re.search(r"发布|开源|推出|更新|模型|财报|业绩|指引|市值|预训练|安全|8-K|10-Q|10-K|6-K|Helium|\bMuse\b|Opus|Etched|加息|降息|通胀|巨鲸|ETF", orig, re.I):
+            bonus += 8
+        if r.get("tickers"):
             bonus += 6
-        if re.search(r"^4\s*-\s*Statement of changes", orig, re.I):
-            bonus -= 8
-        return bonus - age * 0.55
+        if re.search(r"^4 - |持股变动", orig, re.I):
+            bonus -= 9
+        return bonus - age * 0.45
 
-    ordered = sorted(rows, key=score, reverse=True)
+    ordered = sorted(rows, key=pick_score, reverse=True)
     top: list[dict] = []
     for r in ordered:
-        if (
-            len(top) < 5
-            and r["source"] not in {t["source"] for t in top}
-            and sum(t["category"] == r["category"] for t in top) < 2
-        ):
+        if len(top) < 8 and r["source"] not in {t["source"] for t in top} and sum(t["category"] == r["category"] for t in top) < 3:
             top.append(r)
-    top = (top + [r for r in ordered if r not in top])[:5]
+    top = (top + [r for r in ordered if r not in top])[:8]
     pick_ids = [r["id"] for r in top]
 
     source_names = {s["id"]: s["name"] for s in states}
@@ -746,8 +897,11 @@ def main() -> None:
         user_agent=CONFIG["user_agent"],
         max_live_calls=max_live_calls,
         persist_cache=True,
+        hot_ids=hot_ids,
     )
     market = fetch_market_snapshot()
+    overview = generate_daily_overview(rows, pick_ids, market, now.strftime("%Y-%m-%d"), persist_cache=True)
+    translate_external_hot(external_hot, persist_cache=True)
 
     public_rows = []
     for r in rows:
@@ -756,6 +910,8 @@ def main() -> None:
             item.pop("orig_title", None)
         if not item.get("also_reported_by"):
             item.pop("also_reported_by", None)
+        if not item.get("tickers"):
+            item.pop("tickers", None)
         public_rows.append(item)
 
     archive_out = Path(os.getenv("ARCHIVE_OUT", str(ROOT / "reports" / "live" / "archive")))
@@ -772,6 +928,7 @@ def main() -> None:
         "sources": states,
         "categories": TOPICS,
         "market": market,
+        "overview": overview,
         "stories": public_rows,
         "picks": pick_ids,
         "hot_ids": hot_ids,
@@ -788,7 +945,6 @@ def main() -> None:
     feed_js = "window.PULSE=" + payload + ";\n"
     (OUT / "feed.js").write_text(feed_js, encoding="utf-8")
 
-    # Cache-bust static assets so returning visitors never load new HTML with stale CSS/JS.
     css_ver = hashlib.sha256((OUT / "pulse.css").read_bytes()).hexdigest()[:8]
     js_ver = hashlib.sha256((OUT / "pulse.js").read_bytes()).hexdigest()[:8]
     feed_ver = hashlib.sha256(feed_js.encode("utf-8")).hexdigest()[:8]
@@ -803,9 +959,10 @@ def main() -> None:
     analyzed_count = sum(1 for r in public_rows if r.get("analysis"))
     print(
         f"{len(public_rows)} clustered items (from {len(candidates)} candidates), {analyzed_count} with AI analysis "
-        f"({ai_stats['live_done']} live), hn={len(hn_signals)}, lobsters={len(lobsters_signals)}, "
-        f"ext_hot={len(external_hot)}, topics={len(hot_topics)}, coins={len(coin_trending)}, "
-        f"archive_days={len(archive_dates)}, market={len(market['items'])}, failed {[s['id'] for s in states if s['status'] == 'failed']}"
+        f"({ai_stats['live_done']} live, {ai_stats['fallback_done']} fallback), overview={'yes' if overview else 'no'}, "
+        f"hn={len(hn_signals)}, lobsters={len(lobsters_signals)}, ext_hot={len(external_hot)}, "
+        f"topics={len(hot_topics)}, coins={len(coin_trending)}, market={len(market['items'])}, "
+        f"failed {[s['id'] for s in states if s['status'] == 'failed']}"
     )
 
 
