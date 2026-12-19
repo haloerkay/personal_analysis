@@ -9,8 +9,21 @@ nav,.logo,#nav,.actions,.sectionTitle,.date,.metrics,#filters,.between,.meta,.gr
 nav{height:72px;gap:56px}.logo{gap:10px;font-weight:740;font-size:23px;letter-spacing:.5px}#nav{gap:36px;color:var(--soft);height:100%}#nav button{height:100%;position:relative;font-size:15px}#nav .active{color:var(--fg);font-weight:650}#nav .active:after{content:"";height:3px;border-radius:3px;background:#19c29a;position:absolute;bottom:-1px;left:0;right:0}.actions{margin-left:auto;gap:12px}.actions button,.save,.x{border-radius:50%;width:36px;height:36px}.actions button:hover,.save:hover,.x:hover{background:var(--tag)}
 .hero{isolation:isolate;position:relative;overflow:hidden;color:#fff;background:linear-gradient(105deg,#0b151c,#09292b);margin:26px 0 18px;border-radius:22px}.hero:before{content:"";inset:0;position:absolute;z-index:-1;background:radial-gradient(ellipse at 86% 75%,#114b49,transparent 48%)}#mesh{position:absolute;inset:0;width:100%;height:100%;z-index:-1}.copy{padding:36px 44px 38px}.date{gap:10px;color:#7bebc5;font-size:14px;letter-spacing:1px;font-weight:500}.date i{height:7px;width:7px;background:#62efbc;border-radius:50%;box-shadow:0 0 12px #51eda9}
 .market-panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:24px}
-.market-head{gap:12px;flex-wrap:wrap;margin-bottom:10px}.market-head h3{font-size:14px;display:flex;align-items:center;gap:8px}
+.market-head{gap:12px;flex-wrap:wrap;margin-bottom:10px}.market-head h3{font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.market-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mini-btn{font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid var(--line);color:var(--soft)}
+.mini-btn:hover{border-color:var(--green);color:var(--green)}
 #marketTabs{display:flex;gap:6px}#marketTabs button{font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid var(--line);color:var(--soft)}#marketTabs .on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.date-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:12px 0 4px}
+.dpill{font-size:13px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);color:var(--soft);white-space:nowrap}
+.dpill.on{background:var(--green);color:#fff;border-color:var(--green)}
+:root.dark .dpill.on{color:#082f26;font-weight:600}
+.date-sep{width:1px;height:16px;background:var(--line);margin:0 2px}
+.date-bar select,.date-bar input[type="date"]{font:inherit;font-size:12.5px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 8px;outline:none;flex:0 0 auto}
+.date-bar select:focus,.date-bar input[type="date"]:focus{border-color:var(--green)}
+.date-status{font-size:12px;color:var(--soft);margin-left:auto}
+.badge.hot{background:#ef44441f;color:#d9382e}:root.dark .badge.hot{color:#ff8a80}
+.hn-link{font-size:12px;color:#d96b1f;text-decoration:underline}:root.dark .hn-link{color:#f5a265}
 .market-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}
 .tick{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;display:flex;flex-direction:column;gap:2px}
 .tick .tl{font-size:11.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

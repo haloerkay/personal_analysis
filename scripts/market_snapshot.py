@@ -183,5 +183,26 @@ def fetch_market_snapshot() -> dict:
         "updated": datetime.now(CST).strftime("%Y-%m-%d %H:%M"),
         "items": items,
         "fear_greed": fng,
-        "note": "仅作公开收盘/延迟快照参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。",
+        "note": "每小时自动更新 · 仅作公开收盘/延迟快照参考，不替代券商或交易所实时行情；SOXL 官方基准为 NYSE Semiconductor Index 单日 300%。",
     }
+
+
+def main() -> int:
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="Fetch zero-token market snapshot JSON.")
+    parser.add_argument("--out", type=Path, default=Path("market.json"))
+    args = parser.parse_args()
+
+    snapshot = fetch_market_snapshot()
+    if not snapshot["items"] and not snapshot["fear_greed"]:
+        raise SystemExit("ERROR: All market snapshot endpoints failed.")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {len(snapshot['items'])} market quotes (updated {snapshot['updated']} CST) -> {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

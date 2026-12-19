@@ -14,7 +14,12 @@
 <body>
 <header><nav class="wrap">
 <a class="logo" href="./index.html" aria-label="脉动情报首页"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#56e5b5"/><path d="M5 19h7l4-11 5 20 3-9h7" fill="none" stroke="#10231f" stroke-width="3" stroke-linejoin="round"/></svg>脉动情报</a>
-<div id="nav"><button class="active" data-view="picks">精选简报</button><button data-view="latest">时间线</button><button data-view="saved">我的收藏</button></div>
+<div id="nav">
+  <button class="active" data-view="picks">精选简报</button>
+  <button data-view="hot">热度最高</button>
+  <button data-view="latest">时间线</button>
+  <button data-view="saved">我的收藏</button>
+</div>
 <div class="actions"><button id="searchOpen" title="搜索新闻（快捷键 /）" aria-label="搜索"></button><button id="theme" title="切换明暗主题" aria-label="切换明暗主题"></button></div>
 </nav></header>
 <main class="wrap">
@@ -26,8 +31,8 @@
 <span class="mark">脉动情报 · 每日精选</span></section>
 <section id="marketPanel" class="market-panel" hidden>
 <div class="between market-head">
-<h3>市场温度计 <span class="mini">公开收盘/延迟快照</span></h3>
-<div id="marketTabs"></div>
+<h3>市场温度计 <span class="mini">每小时自动更新 · 公开收盘/延迟快照</span></h3>
+<div class="market-controls"><button id="marketRefresh" class="mini-btn">刷新行情</button><div id="marketTabs"></div></div>
 </div>
 <div id="marketStrip" class="market-strip"></div>
 <p id="marketNote" class="market-note"></p>
@@ -36,14 +41,24 @@
 <section>
 <div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析或信源" aria-label="搜索关键词" id="search"><button id="cancel">取消</button></div>
 <div class="sectionTitle"><h2 id="heading">焦点动态</h2><button class="small" id="share">分享本期</button></div>
+<div id="dateBar" class="date-bar">
+  <button id="btnToday" class="dpill on">今天</button>
+  <button id="btnWeek" class="dpill">近 7 日</button>
+  <span class="date-sep"></span>
+  <select id="selYear" aria-label="选择年份"></select>
+  <select id="selMonth" aria-label="选择月份"></select>
+  <select id="selDay" aria-label="选择日期"></select>
+  <input id="dateInput" type="date" aria-label="通过日历选择具体日期">
+  <span id="dateStatus" class="date-status"></span>
+</div>
 <div id="filters"></div>
 <div id="list" aria-live="polite"></div>
 <button id="more" hidden>加载更多</button>
 </section>
 <aside>
-<section class="panel"><div class="between"><h3>本期分布</h3><span class="mini">近 7 日</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
+<section class="panel"><div class="between"><h3>当前视图分布</h3><span id="distLabel" class="mini">今天</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
 <section class="panel"><div class="between"><h3>信源状态</h3><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll"></button></section>
-<div class="hint">北京时间 07:30 / 20:00 计划自动更新（调度可能略有延迟）。点击任一标题可查看中文核心总结与 AI 深度分析（注明证据范围与风险提示）；同事件多源报道已自动合并去重并标注「多源印证」。内容仅供公开研究参考，不构成投资建议。</div>
+<div class="hint">新闻简报每天北京时间 07:30 / 20:00 自动更新并按日归档；行情温度计独立每小时更新一次（GitHub 调度可能略有延迟）。「热度最高」基于多源同步印证、Hacker News 真实赞评、官方/监管权重与时效综合计算，不虚构点击量。内容仅供公开研究参考，不构成投资建议。</div>
 </aside></div>
 <footer>脉动情报 &nbsp;/&nbsp; 公开科技与市场资讯（全中文展示） <span>收藏仅保存在当前浏览器</span></footer>
 </main>

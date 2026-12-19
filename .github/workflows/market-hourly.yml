@@ -1,0 +1,61 @@
+name: Hourly market snapshot
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pulse-data-write
+  cancel-in-progress: false
+
+jobs:
+  market:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout main scripts
+        uses: actions/checkout@v6
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Fetch latest market snapshot (0 AI tokens)
+        run: python3 repo/scripts/market_snapshot.py --out /tmp/market.json
+
+      - name: Publish market.json to pulse-data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          rm -rf /tmp/pulse-data
+          if git ls-remote --exit-code --heads "$REMOTE" pulse-data >/dev/null 2>&1; then
+            git clone --depth 1 --branch pulse-data "$REMOTE" /tmp/pulse-data
+          else
+            mkdir -p /tmp/pulse-data
+            git -C /tmp/pulse-data init -b pulse-data
+            git -C /tmp/pulse-data remote add origin "$REMOTE"
+          fi
+          cp /tmp/market.json /tmp/pulse-data/market.json
+          git -C /tmp/pulse-data add market.json
+          if git -C /tmp/pulse-data diff --cached --quiet; then
+            echo "No market.json changes."
+            exit 0
+          fi
+          git -C /tmp/pulse-data commit -m "chore(market): update hourly snapshot"
+          for attempt in 1 2 3; do
+            if git -C /tmp/pulse-data push -u origin pulse-data; then
+              exit 0
+            fi
+            git -C /tmp/pulse-data pull --rebase -X theirs origin pulse-data || { git -C /tmp/pulse-data rebase --abort || true; }
+            sleep 3
+          done
+          echo "ERROR: Failed to push market.json to pulse-data after 3 attempts." >&2
+          exit 1

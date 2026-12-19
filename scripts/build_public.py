@@ -6,18 +6,20 @@ No local account data, private positions, or secrets are ever included.
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
 import shutil
-from collections import Counter
+import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from analyze_public import apply_cached_or_live_analyses, has_chinese
-from common import CST, fetch_raw_bytes, load_json, parse_feed_xml, sha256_text
+from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
 from market_snapshot import fetch_market_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,8 +36,8 @@ CHIPS = re.compile(
     re.I,
 )
 CRYPTO = re.compile(
-    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC|ETF)\b|crypto|ether\b|aave|uniswap|defi|stablecoin|"
-    r"blockchain|比特币|以太坊|稳定币|加密货币|区块链|爆仓|链上|巨鲸|港股|加密",
+    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC|ETF|ether)\b|crypto|aave|uniswap|defi|stablecoin|"
+    r"blockchain|比特币|以太坊|稳定币|加密货币|区块链|爆仓|链上|巨鲸|加密",
     re.I,
 )
 AI = re.compile(
@@ -86,7 +88,7 @@ EVENT_SIGNATURES = [
     ("boj_rate_btc", re.compile(r"japan|boj|日本", re.I), re.compile(r"rate|加息|1\.5%", re.I)),
     ("openai_gpt_live_12", re.compile(r"gpt-live-1\.2", re.I), re.compile(r"video|duplex|视频|全双工|打电话", re.I)),
     ("base_quantum_coalition", re.compile(r"\bbase\b", re.I), re.compile(r"quantum|量子", re.I)),
-    ("anthropic_2t_mcap", re.compile(r"anthropic|\bant\b", re.I), re.compile(r"2t|2\s*万亿|12\.78%", re.I)),
+    ("anthropic_2t_mcap", re.compile(r"anthropic|\bant\b", re.I), re.compile(r"2t|2\s*万亿|2\s*trillion|12\.78%", re.I)),
 ]
 
 KIND_PRIORITY = {"监管": 4, "官方": 3, "媒体": 2, "聚合": 1}
@@ -97,7 +99,17 @@ def topic(sid: str, title: str) -> int | None:
         return 3 if FED_ALLOW.search(title) else None
     if sid.startswith("sec_") or sid in ("nvidia_news", "semianalysis"):
         return 1
-    if sid in ("the_block", "dl_news", "ethereum_blog", "panews"):
+    if sid in ("the_block", "dl_news", "ethereum_blog"):
+        return 2
+    if sid == "panews":
+        if CRYPTO.search(title):
+            return 2
+        if CHIPS.search(title):
+            return 1
+        if MACRO.search(title):
+            return 3
+        if AI.search(title):
+            return 0
         return 2
     if CRYPTO.search(title):
         return 2
@@ -308,6 +320,168 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
     return kept
 
 
+def fetch_hn_hot_signals() -> list[dict]:
+    """Best-effort fetch of real Hacker News points/comments for objective heat scoring."""
+    url = "https://hnrss.org/frontpage?points=80"
+    try:
+        raw = fetch_raw_bytes(url, CONFIG["user_agent"], 12)
+        root = ET.fromstring(raw)
+    except Exception:
+        return []
+    signals: list[dict] = []
+    for item in root.findall(".//item")[:40]:
+        title = (item.findtext("title") or "").strip()
+        desc = html.unescape(item.findtext("description") or "")
+        art_m = re.search(r"Article URL:\s*<a[^>]+href=\"([^\"]+)\"", desc)
+        cmt_m = re.search(r"Comments URL:\s*<a[^>]+href=\"([^\"]+)\"", desc)
+        pts_m = re.search(r"Points:\s*(\d+)", desc)
+        num_m = re.search(r"#\s*Comments:\s*(\d+)", desc)
+        points = int(pts_m.group(1)) if pts_m else 0
+        comments = int(num_m.group(1)) if num_m else 0
+        article_url = normalize_url(art_m.group(1)) if art_m else ""
+        comments_url = cmt_m.group(1).strip() if cmt_m else (item.findtext("link") or "").strip()
+        if title and (points or comments):
+            signals.append(
+                {
+                    "title": title,
+                    "article_url": article_url,
+                    "comments_url": comments_url,
+                    "points": points,
+                    "comments": comments,
+                    "tokens": _title_tokens(title),
+                    "sig": _event_cluster_key(title),
+                }
+            )
+    return signals
+
+
+def attach_hot_scores(rows: list[dict], now: datetime, hn_signals: list[dict]) -> list[str]:
+    """Attach verifiable heat metrics to each story and return top hot story IDs."""
+    for r in rows:
+        norm_url = normalize_url(r["url"])
+        orig_title = r.get("orig_title") or r["title"]
+        r_sig = _event_cluster_key(f"{r.get('source_name', '')} {orig_title}")
+        r_tokens = _title_tokens(orig_title)
+        sources_count = 1 + len(r.get("also_reported_by") or [])
+
+        matched_hn: dict | None = None
+        for sig in hn_signals:
+            if sig["article_url"] and sig["article_url"] == norm_url:
+                matched_hn = sig
+                break
+            if r_sig and sig["sig"] == r_sig:
+                matched_hn = sig
+                break
+            if len(r_tokens) >= 3 and len(sig["tokens"]) >= 3:
+                inter = len(r_tokens & sig["tokens"])
+                union = len(r_tokens | sig["tokens"])
+                if union > 0 and inter / union >= 0.50:
+                    matched_hn = sig
+                    break
+
+        age_hours = max(0.0, (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600)
+        recency = max(0.0, 28.0 - age_hours * 0.45)
+        corrob = (sources_count - 1) * 20.0
+        hn_boost = 0.0
+        reasons: list[str] = []
+
+        if sources_count > 1:
+            reasons.append(f"{sources_count} 家信源同步报道")
+        if matched_hn:
+            pts = matched_hn["points"]
+            cmts = matched_hn["comments"]
+            hn_boost = min(45.0, pts / 12.0 + cmts / 10.0)
+            reasons.append(f"HN {pts} 赞 · {cmts} 评论")
+        if r["kind"] in ("官方", "监管"):
+            corrob += 8.0
+            reasons.append("官方/监管一手")
+        if re.search(r"NVIDIA|NVDA|Micron|\bMU\b|Anthropic|\bANT\b|Bitcoin|BTC|ETH|SOL|SOXL", orig_title, re.I):
+            corrob += 6.0
+        if age_hours <= 24:
+            reasons.append("近 24 小时新发")
+
+        score = round(min(100.0, recency + corrob + hn_boost), 1)
+        hot_obj: dict = {
+            "score": score,
+            "sources_count": sources_count,
+            "reasons": reasons or ["时效排序"],
+        }
+        if matched_hn:
+            hot_obj["hn_points"] = matched_hn["points"]
+            hot_obj["hn_comments"] = matched_hn["comments"]
+            if matched_hn["comments_url"]:
+                hot_obj["hn_url"] = matched_hn["comments_url"]
+        r["hot"] = hot_obj
+
+    by_hot = sorted(rows, key=lambda x: (x["hot"]["score"], x["time"]), reverse=True)
+    return [x["id"] for x in by_hot[:20]]
+
+
+def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dict]:
+    """Merge current stories into per-day archive JSON files (YYYY-MM-DD.json) and index.json."""
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    by_day: dict[str, list[dict]] = defaultdict(list)
+    for row in public_rows:
+        day = str(row.get("time", ""))[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+            by_day[day].append(row)
+
+    for day, new_rows in by_day.items():
+        day_file = archive_dir / f"{day}.json"
+        existing: dict[str, dict] = {}
+        if day_file.is_file():
+            try:
+                old_payload = json.loads(day_file.read_text(encoding="utf-8"))
+                for old_row in old_payload.get("stories", []):
+                    if isinstance(old_row, dict) and old_row.get("id"):
+                        existing[old_row["id"]] = old_row
+            except Exception:
+                pass
+        for row in new_rows:
+            rid = row["id"]
+            prev = existing.get(rid)
+            if prev and prev.get("analysis") and not row.get("analysis"):
+                merged = dict(row)
+                merged["title"] = prev.get("title", row["title"])
+                merged["summary"] = prev.get("summary", row["summary"])
+                merged["translated"] = prev.get("translated", row.get("translated"))
+                merged["analysis"] = prev["analysis"]
+                existing[rid] = merged
+            else:
+                existing[rid] = row
+        merged_rows = sorted(existing.values(), key=lambda x: x.get("time", ""), reverse=True)
+        day_file.write_text(
+            json.dumps(
+                {
+                    "date": day,
+                    "count": len(merged_rows),
+                    "stories": merged_rows,
+                },
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).replace("<", "\\u003c"),
+            encoding="utf-8",
+        )
+
+    dates_list: list[dict] = []
+    for fp in sorted(archive_dir.glob("????-??-??.json"), reverse=True):
+        try:
+            payload = json.loads(fp.read_text(encoding="utf-8"))
+            dates_list.append({"date": fp.stem, "count": int(payload.get("count", len(payload.get("stories", []))))})
+        except Exception:
+            continue
+    index_payload = {
+        "updated": datetime.now(CST).strftime("%Y-%m-%d %H:%M"),
+        "earliest": dates_list[-1]["date"] if dates_list else "",
+        "dates": dates_list,
+    }
+    (archive_dir / "index.json").write_text(
+        json.dumps(index_payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return dates_list
+
+
 def main() -> None:
     now = datetime.now(CST)
     sources = [s for s in CONFIG["sources"] if s.get("enabled", True)]
@@ -325,6 +499,9 @@ def main() -> None:
     counts = Counter(r["source"] for r in rows)
     for s in states:
         s["count"] = counts[s["id"]]
+
+    hn_signals = fetch_hn_hot_signals()
+    hot_ids = attach_hot_scores(rows, now, hn_signals)
 
     def score(r: dict) -> float:
         age = (now - datetime.fromisoformat(r["time"])).total_seconds() / 3600
@@ -386,6 +563,15 @@ def main() -> None:
             item.pop("also_reported_by", None)
         public_rows.append(item)
 
+    archive_out = Path(os.getenv("ARCHIVE_OUT", str(ROOT / "reports" / "live" / "archive")))
+    archive_dates = export_daily_archive(public_rows, archive_out)
+
+    market_out_env = os.getenv("MARKET_OUT", "").strip()
+    if market_out_env:
+        mp = Path(market_out_env)
+        mp.parent.mkdir(parents=True, exist_ok=True)
+        mp.write_text(json.dumps(market, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     data = {
         "generated": now.isoformat(timespec="seconds"),
         "sources": states,
@@ -393,6 +579,8 @@ def main() -> None:
         "market": market,
         "stories": public_rows,
         "picks": pick_ids,
+        "hot_ids": hot_ids,
+        "archive_dates": archive_dates,
     }
     OUT.mkdir(parents=True, exist_ok=True)
     for filename in ("index.html", "pulse.css", "pulse.js"):
@@ -404,7 +592,8 @@ def main() -> None:
     analyzed_count = sum(1 for r in public_rows if r.get("analysis"))
     print(
         f"{len(public_rows)} clustered items (from {len(candidates)} candidates), {analyzed_count} with AI analysis "
-        f"({ai_stats['live_done']} live), market={len(market['items'])}, failed {[s['id'] for s in states if s['status'] == 'failed']}"
+        f"({ai_stats['live_done']} live), hn_signals={len(hn_signals)}, archive_days={len(archive_dates)}, "
+        f"market={len(market['items'])}, failed {[s['id'] for s in states if s['status'] == 'failed']}"
     )
 
 

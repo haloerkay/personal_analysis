@@ -39,6 +39,9 @@ assert len({s["url"] for s in feed["stories"]}) == len(feed["stories"])
 assert all(s["url"].startswith(("https://", "http://")) for s in feed["stories"])
 
 assert "ifanr" not in {s["id"] for s in feed["sources"]}, "ifanr should be removed"
+assert isinstance(feed.get("hot_ids"), list) and feed["hot_ids"], "hot_ids must be populated"
+assert all("hot" in s and "score" in s["hot"] for s in feed["stories"]), "every story must include hot metadata"
+assert isinstance(feed.get("archive_dates"), list) and feed["archive_dates"], "archive_dates must be populated"
 
 # Verify bilingual cross-source event clustering picks official source and records corroboration
 from build_public import cluster_duplicate_events
@@ -124,6 +127,23 @@ ok_bad, _, errs_bad = validate_analysis(
     "NVIDIA",
 )
 assert not ok_bad and errs_bad
+
+# Verify archive merger preserves prior AI analysis if a rerun lacks one
+from build_public import export_daily_archive
+with tempfile.TemporaryDirectory() as arch_tmp:
+    ad = Path(arch_tmp) / "archive"
+    export_daily_archive(
+        [{"id": "keep1", "title": "中文标题", "summary": "中文摘要", "translated": True, "time": "2026-12-19T10:00:00+08:00", "analysis": sample_analysis}],
+        ad,
+    )
+    export_daily_archive(
+        [{"id": "keep1", "title": "English raw", "summary": "raw", "translated": False, "time": "2026-12-19T10:00:00+08:00", "analysis": None}],
+        ad,
+    )
+    saved_day = json.loads((ad / "2026-12-19.json").read_text(encoding="utf-8"))
+    assert saved_day["stories"][0]["analysis"] is not None and saved_day["stories"][0]["title"] == "中文标题"
+    idx_data = json.loads((ad / "index.json").read_text(encoding="utf-8"))
+    assert idx_data["dates"] == [{"date": "2026-12-19", "count": 1}]
 
 # Verify Chinese stories are NOT skipped, and HTTP 429 pauses remaining live calls while saving progress.
 with tempfile.TemporaryDirectory() as tmp:
