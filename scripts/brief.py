@@ -111,8 +111,24 @@ def balanced(ordered, limit):
     return selected[:limit]
 
 
+MONTHS = {
+    "january": "1", "jan": "1", "february": "2", "feb": "2", "march": "3", "mar": "3",
+    "april": "4", "apr": "4", "may": "5", "june": "6", "jun": "6", "july": "7", "jul": "7",
+    "august": "8", "aug": "8", "september": "9", "sep": "9", "sept": "9",
+    "october": "10", "oct": "10", "november": "11", "nov": "11", "december": "12", "dec": "12",
+}
+
+
 def numbers(text):
     return set(re.findall(r'[+-]?\d+(?:\.\d+)?%?', text.replace(',', '').replace('％','%')))
+
+
+def title_numbers(text):
+    # Allow translating English month names like "December 19" into "12月19日".
+    found = numbers(text)
+    for m in re.findall(r'\b(' + '|'.join(MONTHS) + r')\b', text, re.I):
+        found.add(MONTHS[m.lower()])
+    return found
 
 
 BOILERPLATE = re.compile(
@@ -305,7 +321,7 @@ def prepare(rows, now, ua, max_calls, router=None):
         translate_external_hot(batch, persist_cache=True, router=router)
         for r in batch:
             title = r.pop("title_zh", "")
-            if title and not numbers(title)-numbers(r["orig_title"]):
+            if title and not numbers(title)-title_numbers(r["orig_title"]):
                 r.update(title=title, translated=True, summary="详见来源原文。")
     for r in rows:
         if r.get("analysis"):

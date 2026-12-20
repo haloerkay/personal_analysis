@@ -442,6 +442,9 @@ from discovery import collect as collect_discovery
 
 assert EXTERNAL_RELEVANT.search("The rank conjecture of Birch and Swinnerton-Dyer for elliptic curves over Q")
 assert EXTERNAL_RELEVANT.search("Anthropic's Rattle Language")
+from brief import numbers as brief_numbers, title_numbers as brief_title_numbers
+assert not (brief_numbers("openai/math 新增 12 月 19 日数学手稿与 Lean 形式化") - brief_title_numbers("openai/math · Add December 19 mathematics manuscripts and Lean formalizations"))
+assert brief_numbers("营收增长 30%") - brief_title_numbers("December 19 revenue report") == {"30%"}
 
 old_tm = dict(id="tm_old", orig_title="Anthropic releases Rattle old", title="Anthropic releases Rattle old",
               url="https://techmeme.com/old", source="techmeme", source_name="Techmeme 科技聚合",
