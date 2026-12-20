@@ -344,3 +344,17 @@ function installTriggers() {
     lock.releaseLock();
   }
 }
+
+// Run manually to verify workflow write access without a report, AI or group message.
+function verifyDispatch() {
+  const cfg = getConfig_();
+  if (!cfg.token) throw new Error("缺少 GH_DISPATCH_TOKEN");
+  const reason = shouldBackoff_(getRecentRuns_(cfg, BRIEF_WORKFLOW), 0, Date.now());
+  if (reason) throw new Error("已有简报任务运行，请稍后验证。");
+  dispatchWorkflow_(cfg, BRIEF_WORKFLOW, {
+    expected_issue: "probe-web-check",
+    send_feishu: "false",
+    skip_if_pushed_recently: "false"
+  });
+  Logger.log("GitHub 已接受调度验证请求。此任务只检查连接，不发布、不发飞书。");
+}

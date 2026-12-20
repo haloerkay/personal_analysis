@@ -40,7 +40,8 @@ GitHub Actions 提供基础调度。外部巡检须在 Google 账号中另行授
 3. 首次使用时设置 GH_DISPATCH_TOKEN。仓库名和分支默认使用 haloerkay/personal_analysis 和 main。脚本端不需要模型密钥。FEISHU_WEBHOOK 可省略。
 4. 运行 status 检查 GitHub 读取权限。运行 installTriggers 一次并完成 Google 授权。若浏览器拦截授权窗口，点击地址栏右侧的拦截提示打开本次 Google 授权链接。
 5. 在触发器页面确认仅有一个 checkAndDispatch 的时间触发器，间隔每 5 分钟。也可直接在页面选择该函数、时间驱动、分钟定时器、每 5 分钟并保存，两种安装方式选一种。
-6. 在脚本执行页面检查时间驱动记录。web_fresh 表示网页仍新鲜，web_dispatched 表示提交了更新请求，最终以 GitHub 的 Publish website 和 last-pages-build.txt 为准。HTTP 403 时检查 Actions 读写权限及令牌有效期。
+6. 可手动运行 verifyDispatch 测试 GitHub Actions 写权限。它只发起一次连接检查，运行日志会显示 Google Apps Script dispatch verified，跳过模型、发布和推送。
+7. 在脚本执行页面检查时间驱动记录。web_fresh 表示网页仍新鲜，web_dispatched 表示提交了更新请求，最终以 GitHub 的 Publish website 和 last-pages-build.txt 为准。HTTP 403 时检查 Actions 读写权限及令牌有效期。
 
 ### 方案 B（备选，全球边缘最稳）：Cloudflare Workers Cron
 

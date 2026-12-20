@@ -47,6 +47,8 @@ def pending_web(now, state):
 
 def decide(now, state, cron="", expected="", dedup=False, send=False):
     """Return (skip, issue label for the site, deliver, reason)."""
+    if expected == "probe-web-check":
+        return True, "", False, "Google Apps Script dispatch verified"
     if expected == "hourly":
         return not pending_web(now, state), "", False, "external hourly check"
     if expected:

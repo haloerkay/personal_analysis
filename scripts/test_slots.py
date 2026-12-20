@@ -31,6 +31,7 @@ assert not slot(at(19, 58), "23 23 * * *")
 assert not slot(at(11, 30)) and not slot(at(23, 30))
 assert pending_push(at(10, 1), {"last-feishu-slot":am, "last-feishu-push":str(int(at(0,6).timestamp()))}) == am
 assert not decide(at(7, 23), {})[2]
+assert decide(at(7,23), {}, expected="probe-web-check", send=True)[:3] == (True,"",False)
 assert decide(at(7, 8), {}, "23 23 * * *")[0]
 assert decide(at(10, 1), {}, expected=am, send=True)[:3] == (False,am,True)
 assert decide(at(20, 1), {}, expected=am, send=True)[0]
