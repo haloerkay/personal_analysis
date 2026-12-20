@@ -70,8 +70,10 @@
   },
   "34e35f141d9f4f95": {
     "revision": "92893726c4066f12014ad83570ab9b9dcf76bfdad7a0e4e7f69a358f7233c149",
-    "url": "https://latent.space/p/ainews-gpt-live-1-2/",
-    "title": "行业周报对比多家公司的全双工实时交互模型"
+    "title": "三家公司在三天内发布实时交互模型",
+    "summary": "据 Latent Space 汇总，OpenAI、谷歌与 Thinking Machines 在三天内先后发布了实时交互模型。",
+    "impact": "比较这类模型时，可以在它回答到一半时插话，看它多久能停下来并接住新问题。",
+    "url": "https://latent.space/p/ainews-gpt-live-1-2/"
   },
   "1b044c38fe86e8e8": {
     "revision": "495b2977140a86110ca8d3c0c6c93a99585910c111ebae2fd6f96a04525119e3",
@@ -222,8 +224,10 @@
   },
   "b08a8c21b977119f": {
     "revision": "ad269561bb4b0a5b67b79140dcf48599cfa191ede8f5f8b8d880c0ff52150298",
-    "url": "https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/",
-    "title": "通过 Codex 调用模型的开源插件发布早期版本"
+    "title": "Codex 插件更新以兼容新版 LLM 工具",
+    "summary": "Simon Willison 发布 llm-openai-via-codex 0.1a1，修复与新版 LLM 的兼容问题。插件复用现有 Codex 或 ChatGPT 会话。",
+    "impact": "更新 LLM 后遇到插件失效的用户，可以先检查插件版本，再排查登录状态。",
+    "url": "https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/"
   },
   "84ad70cce9049cbe": {
     "revision": "a5216f016a6fe180893f4d9fa0b33eca89f7c1039d8aa5dd8b00813a07ed8dd2",
@@ -480,5 +484,54 @@
     "summary": "据 CNBC 查阅的文件，英伟达要求云服务商报告已知或疑似违反出口管制的行为。",
     "url": "https://www.cnbc.com/2026/12/18/nvidia-ai-cloud-compliance.html",
     "impact": "云厂商需要把合规检查延伸到下游客户。哪些情况触发上报，会影响它们筛查算力订单的方式。"
+  },
+  "29494820aba3c0fe": {
+    "revision": "0676c26bbbddd00882172613bdf42d92a8472a564c65e7f5740efd120fb156e0",
+    "title": "Anthropic 对预训练研究的限制引发开发者抗议",
+    "summary": "华尔街见闻报道，Anthropic 对外部预训练研究设置限制后，部分开发者发起抵制，尝试通过许可证限制该公司使用其代码。",
+    "impact": "争议从模型使用规则延伸到开源代码授权。对依赖这些代码的团队来说，许可证是否真的变更，比抵制口号更重要。",
+    "url": "https://wallstreetcn.com/articles/3788522"
+  },
+  "1f37c17fb042ba65": {
+    "revision": "db871388fe8d4620882834c822b5d334606a0ecdcac89e888ec03fdaaa8101f3",
+    "title": "台积电计划明年启动 3nm 车规芯片合作",
+    "summary": "据华尔街见闻报道，台积电表示将继续保障车规芯片产能，并计划明年启动 3nm 合作。",
+    "impact": "车企关心两个时间点。现有产能关系到近期交付，新制程从启动合作到装车还要经过设计和验证。",
+    "url": "https://wallstreetcn.com/articles/3788516"
+  },
+  "6cca9118be0c4ecd": {
+    "revision": "55822776615f317d31ab551cd6d8173df44e00fc982c0411096f3c466e4d4783",
+    "title": "Interconnects 质疑限制外部研究能否降低 AI 风险",
+    "summary": "Interconnects 在致 Anthropic 的公开评论中提出，单靠一家公司的内部研究难以解决模型安全问题。",
+    "impact": "外部团队能否独立复现实验，决定了公司以外的人能在多大程度上检验其安全结论。",
+    "url": "https://www.interconnects.ai/p/anthropics-guardrails-against-open"
+  },
+  "dcef467ec5e7d99f": {
+    "revision": "34e9d53c79d09ab6e115bafe2a0f34be0778bc64672f3a0c6b4e3997d824216e",
+    "title": "特朗普谈芯片出口限制与制造地点",
+    "summary": "据华尔街见闻报道，特朗普在谈到芯片保护措施时，质疑限制向芯片生产地销售的做法。",
+    "impact": "表态涉及芯片的生产地点，企业实际能否发货还要看出口规则中的产品类别、目的地和许可条件。",
+    "url": "https://wallstreetcn.com/articles/3788518"
+  },
+  "12486a0c4a902b1f": {
+    "revision": "f0450cafe028811428bb43ff33816cbf1fee6484cdbe40c8ea7448a099f7cf28",
+    "title": "CNBC 关注美光盘后下跌对科技股的影响",
+    "summary": "CNBC 报道，周四科技股带动美股指数上涨，随后美光在盘后交易中下跌。",
+    "impact": "美光的盘后走势与当天常规交易时段的指数表现分属两个时段。观察影响范围，可以对照其他存储厂商下一交易日的开盘表现。",
+    "url": "https://www.cnbc.com/2026/12/18/micron-earnings-tech-stock-market.html"
+  },
+  "538233e7528358f1": {
+    "revision": "bea341ec8d9686b0a05d9d4b4cea04d5ee270282bc27e16c1f22d825d3ab4396",
+    "title": "链上监测显示某地址持有 BTC 和 XYZ100 空单",
+    "summary": "据 PANews 转述 Lookonchain 的监测，pension-usdt.eth 在报道时持有 500 枚 BTC 和 400 枚 XYZ100 的空头仓位。",
+    "impact": "这两笔空单会受到不同市场价格变化的影响。只看 BTC 的涨跌，看不出整个账户的盈亏。",
+    "url": "https://www.panewslab.com/zh/articles/01a29161-7122-7477-8849-f3c8b8196a0b"
+  },
+  "8b3ae0f2ad6b9568": {
+    "revision": "527ab020bfec3c43f284ec766758d4faec37640abf9afd7dd3c75e7a82929561",
+    "title": "GitHub 介绍如何测试 Copilot 技能的改动",
+    "summary": "GitHub 发布了为 Copilot 技能设计测试的分步指南，介绍如何用测试结果改进日常任务。",
+    "impact": "把经常出错的任务留作固定样例，每次改动后重跑一遍，就能发现新版本解决了哪些问题，又引入了哪些错误。",
+    "url": "https://blog.github.com/ai-and-ml/github-copilot/how-to-use-evals-to-make-github-copilot-more-effective/"
   }
 }

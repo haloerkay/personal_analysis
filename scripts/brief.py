@@ -118,7 +118,8 @@ def numbers(text):
 BOILERPLATE = re.compile(
     r"直接影响是|限制在于|值得关注的是|值得注意的是|后续仍需关注|有待进一步观察|"
     r"具体影响尚不明确|投资者应|仅供参考|不构成投资建议|材料未(?:说明|提供|给出)|"
-    r"从长远来看|总体而言|这无疑|颠覆性|炸裂|暴涨|疯抢|实锤|杀疯了"
+    r"从长远来看|总体而言|这无疑|颠覆性|炸裂|暴涨|疯抢|实锤|杀疯了|优化红利|"
+    r"极大地|强势赋能|释放出积极信号|注入新动能|将决定.*(?:涨势|股价|大盘)"
 )
 
 
@@ -138,6 +139,11 @@ def valid(output, evidence):
         if numbers(s)-numbers(evidence):
             return False
     if not publishable(output):
+        return False
+    headline = evidence.split("\n", 1)[0]
+    # Keep speculation attributed and reject turning an interview into a rollout.
+    opinion = re.search(r"观点|专访|评论|\b(opinion|interview|editorial)\b", headline, re.I)
+    if opinion and not re.search("访谈|采访|专访|评论|撰文|认为|称|表示|指出|谈到|预测|提出", output["summary"]):
         return False
     if output["impact"] in (output["title"],output["summary"]) or len(output["impact"])<12:
         return False
@@ -162,6 +168,8 @@ PROMPT = """你是中文科技与财经新闻编辑。每条材料独立处理�
 仅输出 JSON 对象，键沿用输入 id。每条值为 {"title":"新闻标题","summary":"核心事实","impact":"一句简析","quote":"逐字引文"}。
 标题按原题主旨写，保留主体、事件和消息性质，36 字内。去掉夸张形容词、反问和营销用语。别拿正文中无关的数字替换原题。
 事实用一两句讲清谁做了什么、何时生效、关键数字或比较基准，90 字内。公司预测、媒体转述、研究结论和传闻都写清是谁说的，保留原文的条件和不确定性。
+采访里谈到的方向不能写成已部署的功能。政策表态不等于正式实施。报道提及限制对外使用，不代表公司内部获得了成本或算力优势。
+媒体报道请在摘要中写明媒体或消息提供方。遇到主观评论，明确标出作者观点。用自然的中文语序，中文与英文产品名之间留空格。
 简析写一个标题没有讲透的具体变化，读者能看出谁受影响、为什么。可以举使用场景，解释指标差异或指出下一项能验证判断的数据。用日常中文，20 到 75 字。
 例如：批量审查多个分支时，能先找出上游改动，再看哪些下游报错由它引起。只借鉴写法，不引用例句中的事实。
 不写“直接影响是”“限制在于”“值得关注的是”等套句。没有必要每条都转折或补风险提醒。只有会改变判断的疑点才写清楚。
@@ -303,6 +311,7 @@ def prepare(rows, now, ua, max_calls, router=None):
         if r.get("analysis"):
             r['analysis']['credibility'] = r["kind"]+"来源"
     available = [r for r in ordered if not re.search("钱包私钥|助记词|杀疯了|实锤|疯抢|必涨|闭眼买",r["orig_title"]) and r.get('analysis') and r["kind"] != '聚合'
+                 and not re.search(r"/member/|/premium/", r["url"])
                  and (r["kind"]!="监管" or r.get("facts_url"))]
     recent = [r for r in available if now-datetime.fromisoformat(r["time"]) < timedelta(hours=48)]
     picks = balanced(recent + [r for r in available if r not in recent], 8)

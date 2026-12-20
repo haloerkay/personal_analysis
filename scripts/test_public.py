@@ -355,6 +355,9 @@ assert not valid(dict(sample,impact="直接影响是收入上升，限制在于�
 assert not valid(dict(sample,impact="该产品的价格将上涨30%，带动营收。"),
                  "Title\nRevenue grew by 20%\nUnrelated metric: 30%")
 assert valid(dict(sample,impact="这笔收入将在合同期内按月确认。"),sample["quote"])
+assert not valid(dict(sample,impact="这次调整为企业带来了算力优化红利。"),sample["quote"])
+assert not valid(sample,"Interview with the CEO\n"+sample["quote"])
+assert valid(dict(sample,summary="公司在采访中称收入增长20%"),"Interview with the CEO\n"+sample["quote"])
 print("Short Chinese analysis, evidence gates and calendar tests passed.")
 
 assert len(feed["overview"]["bullets"]) == 4

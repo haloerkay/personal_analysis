@@ -875,10 +875,13 @@ def relevant(row, mode):
     if DISTRACTION.search(title) or title.startswith(("4 - ", "4/A - ")):
         return False
     # Drop promos, generic buyer guides and paywall taglines before per-source caps.
-    if re.search(r"供应商评估|座舱助手|Sharp Tech on Video|sponsored by|报名参会|限时优惠", title, re.I):
+    if re.search(r"供应商评估|座舱助手|Sharp Tech on Video|sponsored by|报名参会|限时优惠|year in review|年度研究回顾", title, re.I):
         return False
     if sid == "wscn_articles" and len(row.get("raw_summary", "").strip()) < 18:
         return False
+    if mode == "weekly" and re.search(r"\binterview\b|专访", title, re.I):
+        if len(row.get("raw_summary", "").strip()) < 180:
+            return False
     if sid == "github_ai" and not re.search(r"Copilot|agents?|\bAI\b|LLM|models?", title, re.I):
         return False
     if sid in {"nvidia_news", "ft_tech", "cnbc_tech"} and re.search(
