@@ -5,13 +5,13 @@ on:
   schedule:
     # Off-peak minute avoids GitHub Actions :00/:15/:30/:45 queue congestion.
     # For exact-minute reliability, also see docs/cron-setup.md (external workflow_dispatch trigger).
-    - cron: '7 * * * *'
+    - cron: '7,37 * * * *'
 
 permissions:
   contents: write
 
 concurrency:
-  group: pulse-data-write
+  group: market-only
   cancel-in-progress: false
 
 jobs:

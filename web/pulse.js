@@ -20,6 +20,24 @@ function icon(target,k,filled=false){
  path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');svg.append(path);target.prepend(svg)
 }
 
+async function refreshEdition(){
+ if(!isRemote||document.hidden||view==='models'||$('detail').open)return;
+ try{
+  const res=await fetch('feed.json?check='+Math.floor(Date.now()/300000),{cache:'no-store'});
+  if(!res.ok)return;
+  const latest=await res.json();
+  if(Date.parse(latest.generated)>Date.parse(d.generated)){
+   const url=new URL(location.href);
+   if(url.searchParams.get('issue')!==latest.generated){
+    url.searchParams.set('issue',latest.generated);
+    location.replace(url);
+   }
+  }
+ }catch{}
+}
+setInterval(refreshEdition,300000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshEdition()});
+
 function getTodayCST(){
  try{
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -38,7 +56,8 @@ function weekdayLabel(dayStr){
 
 const todayCST=getTodayCST();
 // 5 mutually exclusive main views: brief | hot | feed | future | market (+ right-bar saved library)
-let view=location.hash==='#future'?'future':location.hash==='#market'?'market':'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
+const deepTabs=['github','models','future','market'];
+let view=deepTabs.includes(location.hash.slice(1))?location.hash.slice(1):'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
 let dateMode='day',selectedDate=todayCST,feedSort='time',onlyUnread=false;
 let loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
 let calOpen=false,calYear=Number(todayCST.slice(0,4)),calMonth=Number(todayCST.slice(5,7));
@@ -64,7 +83,7 @@ $('theme').onclick=()=>{document.documentElement.classList.toggle('dark');theme(
 theme();icon($('searchOpen'),'search');icon($('share'),'share');icon($('calIcon'),'cal');icon($('savedBtn'),'save');updateSavedBadge();
 
 $('date').textContent=todayCST.replaceAll('-',' / ')+'   ·   星期'+'日一二三四五六'[new Date(todayCST+'T00:00:00Z').getUTCDay()];
-$('stamp').textContent='北京时间 '+d.generated.slice(11,16)+' 更新';
+$('stamp').textContent='北京时间 '+d.generated.slice(5,16).replace('T',' ')+' 更新';
 const ok=d.sources.filter(s=>s.status==='ok').length;
 const aiCount=d.stories.filter(s=>s.analysis).length;
 $('counts').textContent=ok+' 个信源 · 近7日 '+d.stories.length+' 篇 · '+aiCount+' 篇含 AI 分析';
@@ -480,10 +499,11 @@ function show(s){
  container.append(meta(s,false),el('h2','',s.title));
  const badges=el('div','ai-badges');
  badges.append(el('span','badge',s.kind==='镜像'?'社区镜像 · 请核验官网':s.kind+'来源'));
+ if(!s.analysis)badges.append(el('span','badge warn',s.kind==='监管'?'申报记录 · 未分析':'来源线索 · 待分析'));
  if(s.analysis)badges.append(el('span','badge ai',s.analysis.evidence_scope));
  container.append(badges);
  const sumBox=el('div','box');
- sumBox.append(el('h4','','核心事实'),el('p','',s.summary||'详见来源原文。'));
+ sumBox.append(el('h4','',s.analysis?'核心事实':'来源摘要'),el('p','',s.summary||'详见来源原文。'));
  container.append(sumBox);
  if(s.analysis){
   container.append(analysisBlock('AI 简析',s.analysis.impact));
@@ -524,7 +544,7 @@ function buildArticleCard(s,indexNum,isRankedHot=false){
   body.append(hrow);
  }
  if(s.summary)body.append(el('p','summary',s.summary));
- const openBtn=el('button','openDetail',s.analysis?'查看 AI 分析':'查看详情');openBtn.type='button';openBtn.onclick=()=>show(s);
+ const openBtn=el('button','openDetail',s.analysis?'查看 AI 分析':'待分析 · 详情');openBtn.type='button';openBtn.onclick=()=>show(s);
  const kindTxt=s.kind==='聚合'?'聚合线索 · 核对首发':s.kind==='镜像'?'社区镜像 · 核验官网':s.kind+'来源';
  foot.append(el('span','',kindTxt),openBtn);
  if(s.hot&&s.hot.hn_url){const dl=el('a','discuss-link',`HN ${s.hot.hn_comments}评 ↗`);dl.href=s.hot.hn_url;dl.target='_blank';dl.rel='noreferrer noopener';foot.append(dl)}
@@ -578,12 +598,68 @@ function renderExternalHotPanel(){
  }
 }
 
+let period='daily',order='gain',aaRows=[];
+function renderProjects(){
+ const projects=d.projects||{},entries=[...(projects[period]||[])].sort((a,b)=>b[order]-a[order]);
+ $('ghStamp').textContent=(period==='daily'?'今日':'本周')+' · '+entries.length+' 个项目 · '+(projects.updated||d.generated).slice(0,16).replace('T',' ')+' 北京时间';
+ for(const id of ['ghPeriod','ghOrder'])for(const btn of $(id).children){
+  const selected=btn.dataset.choice===(id==='ghPeriod'?period:order);
+  btn.classList.toggle('on',selected);btn.setAttribute('aria-pressed',String(selected));
+  btn.onclick=()=>{if(id==='ghPeriod')period=btn.dataset.choice;else order=btn.dataset.choice;renderProjects()};
+ }
+ const list=$('repos');list.replaceChildren();
+ if(!entries.length)list.append(el('p','empty','本期榜单暂未获取。'));
+ entries.forEach((entry,i)=>{
+  const a=el('a','repo'),body=el('div'),meta=el('div','repo-meta');
+  a.href='https://github.com/'+entry.repo;a.target='_blank';a.rel='noreferrer noopener';
+  body.append(el('h3','',entry.repo+' ↗'),el('p','',entry.note||'项目简介待补充，点击查看仓库。'));
+  meta.append(el('span','',entry.lang||'未标注语言'),el('span','','★ '+entry.stars.toLocaleString('zh-CN')),el('strong','', (period==='daily'?'今日':'本周')+' +'+entry.gain.toLocaleString('zh-CN')));
+  if(entry.note)meta.append(el('small','','AI 简介'));
+  body.append(meta);a.append(el('b','rank',String(i+1).padStart(2,'0')),body);list.append(a);
+ });
+}
+function renderBench(){
+ const k=$('aaSort').value,table=el('table'),tr=el('tr');
+ $('aaTable').replaceChildren();$('aaClear').hidden=!aaRows.length;
+ if(!aaRows.length)return;
+ for(const t of ['模型','智能指数','词元/秒','输入美元','输出美元'])tr.append(el('th','',t));
+ table.append(tr);
+ const sorted=[...aaRows].sort((a,b)=>a[k]==null?(b[k]==null?0:1):b[k]==null?-1:(a[k]-b[k])*(k==='index'||k==='speed'?-1:1));
+ for(const row of sorted){
+  const r=el('tr');
+  for(const v of [row.name,row.index,row.speed,row.input,row.output])r.append(el('td','',v==null?'—':String(v)));
+  table.append(r);
+ }
+ $('aaTable').append(table);
+}
+$('aaFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ aaRows=[];
+ try{
+  if(file.size>25000000)throw Error();
+  const payload=JSON.parse(await file.text()),num=x=>Number.isFinite(x)?x:null;
+  aaRows=payload.data.filter(x=>x&&typeof x.name==='string').slice(0,5000).map(x=>({
+   name:x.name.slice(0,160),index:num(x.evaluations?.artificial_analysis_intelligence_index),
+   speed:num(x.performance_v3?.mean_output_tokens_per_second??x.median_output_tokens_per_second),
+   input:num(x.pricing?.price_1m_input_tokens),output:num(x.pricing?.price_1m_output_tokens)
+  })).filter(x=>[x.index,x.speed,x.input,x.output].some(v=>v!==null));
+  if(!aaRows.length)throw Error();
+  $('aaStatus').textContent=aaRows.length+' 个模型 · 智能指数版本 '+(payload.intelligence_index_version||'未标注')+' · 价格按每百万词元计，缺失值用横线表示';
+ }catch{aaRows=[];$('aaStatus').textContent='无法读取，请使用官方模型接口导出的 JSON 文件。'}
+ e.target.value='';renderBench();
+};
+$('aaSort').onchange=renderBench;
+$('aaClear').onclick=()=>{aaRows=[];$('aaStatus').textContent='已清除本地数据';renderBench()};
+
 function render(){
  document.querySelectorAll('#nav button').forEach(b=>{
   b.classList.toggle('active',b.dataset.view===view);
   b.setAttribute('aria-selected',String(b.dataset.view===view));
  });
- const targetHash=view==='future'?'#future':view==='market'?'#market':'';
+ const targetHash=deepTabs.includes(view)?'#'+view:'';
+ document.body.classList.toggle('explore-view',view==='github'||view==='models');
+ $('githubPanel').hidden=view!=='github';
+ $('modelsPanel').hidden=view!=='models';
  if(isRemote&&location.hash!==targetHash){
   history.replaceState(null,'',location.pathname+location.search+targetHash);
  }
@@ -593,7 +669,8 @@ function render(){
  if(view!=='feed')closeCalendar();
  syncDateBar();
  renderOverview();
- if(view==='future')return;
+ if(view==='github'){renderProjects();return}
+ if(view==='models'||view==='future')return;
  if(view==='market'){renderMarket();return;}
 
  $('hot24h').classList.toggle('on',hotWindow==='24h');
@@ -685,7 +762,7 @@ function render(){
 $('more').onclick=()=>{limit+=12;render()};
 $('nav').onclick=e=>{if(e.target.dataset.view){window.scrollTo(0,0);view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;showUnheated=false;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
 $('savedBtn').onclick=()=>{view=(view==='saved'?'brief':'saved');cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()};
-$('searchOpen').onclick=()=>{if(view==='future'||view==='market'){view='feed';dateMode='week';render()}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
+$('searchOpen').onclick=()=>{if(deepTabs.includes(view)){view='feed';dateMode='week';render()}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
 $('search').oninput=()=>{topicQuery='';if(view==='brief'&&$('search').value.trim()){view='feed';dateMode='week'}limit=12;render()};
 $('cancel').onclick=()=>{$('searchBox').hidden=true;$('search').value='';topicQuery='';render()};
 document.addEventListener('keydown',e=>{
@@ -698,9 +775,9 @@ async function share(text,okMsg='已复制链接'){try{await navigator.clipboard
 $('share').onclick=()=>share(location.protocol==='file:'?'https://haloerkay.github.io/personal_analysis/':location.href,'已复制页面链接');
 
 window.addEventListener('hashchange',()=>{
- if(location.hash==='#future')$('nav').querySelector('[data-view="future"]').click();
- else if(location.hash==='#market')$('nav').querySelector('[data-view="market"]').click();
- else if(view==='future'||view==='market')$('nav').querySelector('[data-view="brief"]').click();
+ const dest=location.hash.slice(1);
+ if(deepTabs.includes(dest))$('nav').querySelector('[data-view="'+dest+'"]').click();
+ else if(deepTabs.includes(view))$('nav').querySelector('[data-view="brief"]').click();
 });
 syncDateBar();
 render();

@@ -347,7 +347,7 @@ assert all(start <= datetime.fromisoformat(e["time"]) < start+timedelta(days=7)
 for month, expected in [(1,21),(7,20)]:
     feed_text = f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;TZID=America/New_York:2027{month:02}08T083000\nSUMMARY:Employment Situation"
     assert list(parse_bls(feed_text))[0][0].hour == expected
-sample = {"title":"企业发布季度业绩","summary":"公司收入增长20%","impact":"仍需核实成本变化","quote":"Revenue grew by 20%"}
+sample = {"title":"企业发布季度业绩","summary":"公司收入增长20%","impact":"仍需核实成本变化才能判断盈利质量","quote":"Revenue grew by 20%"}
 assert valid(sample, sample["quote"])
 assert not valid(dict(sample, impact="下季度增长90%"),sample["quote"])
 assert not valid(dict(sample,quote="Unrelated source material"),sample["quote"])
@@ -368,3 +368,16 @@ assert alert_msg["msg_type"] == "text"
 assert "科技简报" in alert_msg["content"]["text"]
 assert "https://github.com/haloerkay/personal_analysis/actions/runs/1" in alert_msg["content"]["text"]
 print("Market tab & Feishu alert payload assertions passed.")
+
+from slots import slot
+from common import CST
+for hour,minute,expr,expected in [
+    (0,4,"53 11 * * *",""),(10,1,"23 23 * * *","2026-12-20-am"),
+    (21,50,"23 23 * * *",""),(21,50,"53 11 * * *","2026-12-20-pm"),
+    (7,19,"",""),(7,20,"","2026-12-20-am"),(19,45,"","")]:
+    assert slot(datetime(2026,12,20,hour,minute,tzinfo=CST),expr)==expected
+from trending import parse
+example = '<article><a href="/org/repo/stargazers">10,195</a> <p>Example</p> <span>1,130 stars today</span></article>'
+assert parse(example,"daily")[0]["gain"]==1130 and not parse(example,"weekly")
+assert "projects" in feed and 'data-view="github"' in index_html and 'data-view="models"' in index_html
+print("Delayed schedules, repository counters and navigation passed.")

@@ -15,6 +15,12 @@ on:
     # and starts slightly early so AI analysis finishes closer to 07:30 / 20:00 CST.
     - cron: '23 23 * * *'
     - cron: '53 11 * * *'
+    - cron: '17 0 * * *'
+    - cron: '37 2 * * *'
+    - cron: '47 12 * * *'
+    - cron: '27 14 * * *'
+    # Web-only catch-up builds stay independent from Feishu delivery.
+    - cron: '31 5,9 * * *'
 permissions:
   contents: read
 concurrency:
@@ -40,6 +46,7 @@ jobs:
         id: pulse_data
         env:
           GH_TOKEN: ${{ github.token }}
+          CRON_EXPR: ${{ github.event.schedule }}
           DEDUP_PUSH: ${{ github.event_name == 'schedule' || inputs.skip_if_pushed_recently }}
         run: |
           set -euo pipefail
@@ -52,19 +59,28 @@ jobs:
             git -C /tmp/pulse-data init -b pulse-data
             git -C /tmp/pulse-data remote add origin "$REMOTE"
           fi
-          CST_DATE="$(TZ=Asia/Shanghai date +%Y-%m-%d)"
-          CST_HOUR="$(TZ=Asia/Shanghai date +%H)"
-          if [ "$((10#${CST_HOUR}))" -lt 12 ]; then SLOT="${CST_DATE}-am"; else SLOT="${CST_DATE}-pm"; fi
-          echo "slot=${SLOT}" >> "$GITHUB_OUTPUT"
-          SKIP_RUN="false"
-          if [ "${DEDUP_PUSH}" = "true" ] && [ -f /tmp/pulse-data/last-feishu-slot.txt ]; then
-            LAST_SLOT="$(tr -d '[:space:]' < /tmp/pulse-data/last-feishu-slot.txt || true)"
-            if [ "${LAST_SLOT}" = "${SLOT}" ]; then
-              SKIP_RUN="true"
-              echo "Slot ${SLOT} already built and pushed; skipping redundant backup/catch-up run."
+          SLOT="$(python3 scripts/slots.py)"
+          if [ "$CRON_EXPR" = '31 5,9 * * *' ]; then
+            DEDUP_PUSH=false
+            SLOT=""
+          fi
+          echo "slot=$SLOT" >> "$GITHUB_OUTPUT"
+          SKIP_RUN=false
+          if [ "$DEDUP_PUSH" = true ]; then
+            if [ -z "$SLOT" ]; then
+              SKIP_RUN=true
+              echo "Ignoring delayed run outside the scheduled window."
+            elif [ "$(cat /tmp/pulse-data/last-feishu-slot.txt 2>/dev/null || true)" = "$SLOT" ]; then
+              LAST="$(cat /tmp/pulse-data/last-feishu-push.txt 2>/dev/null || echo 0)"
+              if [ "$(TZ=Asia/Shanghai date -d "@$LAST" +%H%M)" -ge 720 ]; then
+                SKIP_RUN=true
+              else
+                rm -f /tmp/pulse-data/last-feishu-slot.txt
+              fi
             fi
           fi
-          echo "skip_run=${SKIP_RUN}" >> "$GITHUB_OUTPUT"
+          echo "skip_run=$SKIP_RUN" >> "$GITHUB_OUTPUT"
+          echo "Delivery slot $SLOT, skipped=$SKIP_RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Restore persistent AI analysis cache
         if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/cache/restore@v4
@@ -76,6 +92,7 @@ jobs:
       - name: Build Chinese brief, hotness index, archive & optional AI analysis
         if: steps.pulse_data.outputs.skip_run != 'true'
         env:
+          BRIEF_SLOT: ${{ steps.pulse_data.outputs.slot }}
           AI_CACHE_PATH: .cache/ai-analysis-cache.json
           ARCHIVE_OUT: /tmp/pulse-data/archive
           MARKET_OUT: /tmp/pulse-data/market.json
@@ -126,7 +143,7 @@ jobs:
         if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/deploy-pages@v4
       - name: Feishu (slot-deduped for scheduled/watchdog runs; manual tests never block slots)
-        if: steps.pulse_data.outputs.skip_run != 'true' && (github.event_name == 'schedule' || inputs.send_feishu)
+        if: steps.pulse_data.outputs.skip_run != 'true' && github.event.schedule != '31 5,9 * * *' && (github.event_name == 'schedule' || inputs.send_feishu)
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
           FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
@@ -135,6 +152,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$DEDUP_PUSH" = true ] && [ "$(python3 scripts/slots.py)" != "$SLOT" ]; then
+            echo "Delivery window closed, website updated only."
+            exit 0
+          fi
           SLOT_FILE="/tmp/pulse-data/last-feishu-slot.txt"
           STAMP_FILE="/tmp/pulse-data/last-feishu-push.txt"
           NOW_TS="$(date +%s)"
@@ -164,7 +185,8 @@ jobs:
                 git -C /tmp/pulse-data pull --rebase -X ours origin pulse-data || { git -C /tmp/pulse-data rebase --abort || true; }
                 sleep 3
               done
-              echo "WARNING: Could not push Feishu push markers after 3 attempts." >&2
+              echo "Delivery marker not persisted after three attempts" >&2
+            exit 1
             fi
           fi
       - name: Notify Feishu on scheduled/watchdog failure

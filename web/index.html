@@ -20,6 +20,8 @@
   <button data-view="feed" role="tab">动态</button>
   <button data-view="future" role="tab" aria-controls="agenda">未来</button>
   <button data-view="market" role="tab" aria-controls="marketPanel">市场</button>
+  <button data-view="github" role="tab" aria-controls="githubPanel">开源</button>
+  <button data-view="models" role="tab" aria-controls="modelsPanel">评测</button>
 </div>
 <div class="actions">
   <button id="savedBtn" class="saved-btn" type="button" title="我的收藏" aria-label="我的收藏"><span id="savedBadge" class="saved-badge" hidden>0</span></button>
@@ -35,6 +37,25 @@
 <div class="metrics"><span id="stamp"></span><b></b><span id="counts"></span></div></div>
 <span class="mark">脉动情报 · 每日精选</span></section>
 
+<section id="githubPanel" class="desk" role="tabpanel" hidden>
+ <div class="explore-head"><div><h2>GitHub 热门项目</h2><p id="ghStamp"></p></div>
+ <div class="switches"><div class="seg" id="ghPeriod"><button data-choice="daily">今日</button><button data-choice="weekly">本周</button></div>
+ <div class="seg" id="ghOrder"><button data-choice="gain">新增星标</button><button data-choice="stars">总星标</button></div></div></div>
+ <div id="repos"></div>
+ <p class="hint">按 GitHub Trending 入榜项目排序。新增星标与累计星标分列，项目简介基于仓库描述，未经安装实测。</p>
+</section>
+<section id="modelsPanel" class="desk" role="tabpanel" hidden>
+ <div class="explore-head"><div><h2>模型评测</h2><p>数据来源 · <a href="https://artificialanalysis.ai/" target="_blank" rel="noreferrer">Artificial Analysis ↗</a></p></div>
+ <a class="primary-btn" target="_blank" rel="noreferrer" href="https://artificialanalysis.ai/leaderboards/models">官方排行榜 ↗</a></div>
+ <div class="panel bench">
+ <h3>在本机比较模型</h3>
+ <p>免费接口仅限内部使用。选择自己导出的模型文件，在当前页面按智能指数、速度和价格排序。数据不会上传，刷新后清除。</p>
+ <div class="switches"><label class="aa-import">选择本地数据<input type="file" id="aaFile" accept=".json,application/json"></label>
+ <select aria-label="评测排序" id="aaSort"><option value="index">智能指数从高到低</option><option value="speed">输出速度从快到慢</option><option value="input">输入价格从低到高</option><option value="output">输出价格从低到高</option></select>
+ <button class="mini-btn" id="aaClear" hidden>清除数据</button></div>
+ <details><summary>如何获取数据</summary><p>在 <a href="https://artificialanalysis.ai/data-api" target="_blank" rel="noreferrer">官网申请密钥</a>，在项目目录运行 <code>python scripts/aa_local.py</code>，按提示输入密钥，再选择 <code>local/aa-models.json</code>。密钥仅供本机脚本使用。</p></details>
+ <p id="aaStatus" role="status"></p><div id="aaTable"></div></div>
+</section>
 <section id="agenda" class="panel agenda" role="tabpanel" aria-label="未来七天重要事件" hidden></section>
 <section id="marketPanel" class="market-panel" role="tabpanel" aria-label="市场与资金温度计" hidden>
 <div class="between market-head">

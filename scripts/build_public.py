@@ -25,6 +25,8 @@ from analyze_public import (
     has_chinese,
 )
 from events import calendar
+from trending import trending
+from discovery import collect as collect_discovery
 from brief import prepare, speed_read
 from analyze_public import translate_external_hot
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
@@ -171,6 +173,8 @@ TICKER_PATTERNS.extend(EXTRA_PATTERNS)
 
 def extract_tags(sid: str, title: str) -> list[int]:
     """Return ordered list of matching category indices (0=AI, 1=Chips/US, 2=Crypto, 3=Macro)."""
+    if sid in {"codex_releases","claude_releases","cursor_updates","github_ai","arxiv_ai"}:
+        return [0]
     if sid in {"bea_news", "fed_policy"}:
         return [3] if re.search("GDP|Gross Domestic|Personal Income|Trade in Goods|FOMC|monetary policy|interest rate", title, re.I) else []
     if sid == "sol_status":
@@ -377,6 +381,8 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
         ua = CONFIG["user_agent"] if sid.startswith("sec_") else BROWSER_UA
         timeout = 25 if sid in ("import_ai", "ahead_of_ai", "dwarkesh", "arthur_hayes", "coinmetrics_sub", "latent_space") else 16
         raw = fetch_raw_bytes(src["url"], ua, timeout)
+        if fmt in ("hf_papers","hf_models","antigravity"):
+            return result, collect_discovery(src, raw, now)
         items = parse_feed_xml(
             raw,
             sid,
@@ -391,10 +397,14 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
         result["status"] = "failed"
         return result, []
 
-    kind = _source_kind(src)
+    kind = "研究" if sid=="arxiv_ai" else "官方" if sid in {"codex_releases","claude_releases","cursor_updates","github_ai"} else _source_kind(src)
     rows = []
     for item in items:
         orig_title = item.title.strip()
+        if sid in ("codex_releases","claude_releases","cursor_updates"):
+            if re.search(r"alpha|nightly|prerelease|beta",orig_title,re.I):
+                continue
+            orig_title = name+" · "+orig_title
         if NOISE.search(orig_title):
             continue
         tags = extract_tags(sid, orig_title)
@@ -411,7 +421,7 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
             or not now - timedelta(days=7) <= ts <= now + timedelta(minutes=15)
         ):
             continue
-        raw_snippet = re.split(r"#欢迎|欢迎关注|本文来自", item.summary_display)[0].strip()
+        raw_snippet = re.split(r"#欢迎|欢迎关注|本文来自", item.summary_full)[0].strip()
         if sid not in CN_SOURCE_IDS:
             snippet = " ".join(raw_snippet.split()[:28])
             snippet = snippet[:155] + ("…" if len(raw_snippet) > len(snippet) and snippet else "")
@@ -811,7 +821,7 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
         for row in new_rows:
             rid = row["id"]
             prev = existing.get(rid)
-            if prev and prev.get("revision") == row.get("revision") and prev.get("analysis") and not row.get("analysis"):
+            if prev and prev.get("revision") == row.get("revision") and prev.get("evidence_revision") == row.get("evidence_revision") and prev.get("analysis") and not row.get("analysis"):
                 merged = dict(row)
                 merged["title"] = prev.get("title", row["title"])
                 merged["summary"] = prev.get("summary", row["summary"])
@@ -870,6 +880,7 @@ def main() -> None:
         raise SystemExit("No usable news. Keeping last deployment.")
 
     cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0")
+    projects = trending()
     top = prepare(rows, now, CONFIG["user_agent"], int(cap) if cap.isdigit() else 0)
     if not top:
         raise SystemExit("No evidence-backed Chinese picks. Keeping last deployment.")
@@ -891,6 +902,8 @@ def main() -> None:
     market = fetch_market_snapshot()
     agenda = calendar(datetime.now(CST))
     overview = speed_read(top, market)
+    if not agenda["events"] and agenda["missing"]:
+        print("Calendar incomplete")
 
     public_rows = []
     for r in rows:
@@ -913,10 +926,12 @@ def main() -> None:
         mp.write_text(json.dumps(market, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     data = {
+        "slot": os.getenv("BRIEF_SLOT", ""),
         "generated": now.isoformat(timespec="seconds"),
         "sources": states,
         "categories": TOPICS,
         "market": market,
+        "projects": projects,
         "overview": overview,
         "calendar": agenda,
         "pending": pending,

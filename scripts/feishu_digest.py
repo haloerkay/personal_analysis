@@ -30,7 +30,7 @@ def _clean_md(text: str, max_len: int) -> str:
 
 def build_card_payload(data: dict) -> dict:
     now = datetime.fromisoformat(data["generated"])
-    issue = "早报" if now.hour < 12 else "晚报" if now.hour >= 18 else "精选"
+    issue = {"am":"早报", "pm":"晚报"}.get(data.get("slot","").split("-")[-1], "精选")
     healthy = sum(s["status"] == "ok" for s in data["sources"])
     analyzed_total = sum(1 for s in data["stories"] if s.get("analysis"))
     lookup = {s["id"]: s for s in data["stories"]}
@@ -145,7 +145,7 @@ def build_card_payload(data: dict) -> dict:
 def build_text(data: dict) -> str:
     """Plain-text fallback summary containing keyword '科技简报', Chinese titles, analysis, and URLs."""
     now = datetime.fromisoformat(data["generated"])
-    issue = "早报" if now.hour < 12 else "晚报" if now.hour >= 18 else "精选"
+    issue = {"am":"早报", "pm":"晚报"}.get(data.get("slot","").split("-")[-1], "精选")
     healthy = sum(s["status"] == "ok" for s in data["sources"])
     lookup = {s["id"]: s for s in data["stories"]}
     names = {s["id"]: s["name"] for s in data["sources"]}
