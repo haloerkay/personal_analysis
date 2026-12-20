@@ -405,7 +405,7 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
             if re.search(r"alpha|nightly|prerelease|beta",orig_title,re.I):
                 continue
             orig_title = name+" · "+orig_title
-        if NOISE.search(orig_title):
+        if NOISE.search(orig_title) or re.search(r"杀疯了|听声就能修|favorite Installer|settlement from a|Lake Ontario|钱包私钥|助记词",orig_title,re.I):
             continue
         tags = extract_tags(sid, orig_title)
         try:

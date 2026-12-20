@@ -10,7 +10,7 @@
 
 - 精选只收录有中文事实摘要、AI 简析和来源链接的记录。动态允许只有中文标题或原始中文摘要。未翻译内容暂缓展示。
 - 按关注清单、证据类型、时效性及题材排序。聚合页只用于发现线索，同题报道不代表独立核实。
-- Gemini 使用公开材料分批生成，按原文片段、标题和内容版本缓存。每次最多选 24 条候选，默认最多发起 8 次简析请求，标题翻译另计。遇到限额优先复用匹配的历史分析。data/brief-editions.json 保存带原始版本指纹的 AI 编审稿。
+- Gemini 使用公开材料分批生成，按原文片段、标题和内容版本缓存。首轮优先处理 24 条，后续按 8 条一组补充摘要，默认简析请求总上限 14 次。开源简介和标题翻译另计。遇到限额优先复用匹配的历史分析。data/brief-editions.json 保存带原始版本指纹的 AI 编审稿。
 - GitHub Secrets 中配置 GEMINI_API_KEY。可用变量包括 GEMINI_MODEL、GEMINI_FALLBACK_MODEL、GEMINI_THINKING_LEVEL、GEMINI_MAX_LIVE_CALLS 和 GEMINI_REQUEST_INTERVAL_SEC。禁止传入个人账户、私人策略和持仓。
 - SEC 时间取 acceptanceDateTime。季度营收按申报编号匹配 Company Facts 的美元季度数据。没有相同口径就省略对比。
 - 日历取美国经济分析局、美联储和美国劳工统计局日程，辅以交易所已确认的特殊交易安排。休市以常规开盘时刻标记，年份变化需要维护交易所通知。日历不包含未确认的财报预测。
@@ -33,3 +33,19 @@ python scripts/build_public.py
 python scripts/test_public.py
 python scripts/feishu_digest.py
 ```
+
+## 信源覆盖与证据要求
+
+| 方向 | 直接接入 | 仍需注意 |
+| --- | --- | --- |
+| 大模型 | OpenAI、Google、DeepMind、Meta Llama 仓库 | Anthropic 使用镜像发现和官网链接。Llama 只覆盖模型仓库。 |
+| 国产模型 | Hugging Face 上的 DeepSeek、Qwen、智谱、MiniMax、Moonshot AI | 只监测公开仓库创建，不等同于官方定价或权重可用时间。 |
+| 编程工具 | Codex、Claude Code 的 GitHub Releases，Cursor 日志、Antigravity 更新页 | 版本号可能先于实际可用时间。 |
+| 研究 | arXiv 人工智能分类、Hugging Face 每日论文及博客 | 预印本和社区热度都不能证明结果已复现。 |
+| 技术讨论 | Hacker News、Lobsters、Techmeme、开发者博客 | Reddit、X 没有接入。聚合与同题报道不独立计为证据。 |
+
+[开源](https://haloerkay.github.io/personal_analysis/#github) 的数据来自 [GitHub Trending](https://github.com/trending)，按今日或本周入榜项目排序，排除部分敏感主题。星标是热度信号。项目简介来自 AI 编审稿或 Gemini 对仓库描述的概括，按仓库名和描述版本匹配。
+
+[评测](https://haloerkay.github.io/personal_analysis/#models) 使用 [Artificial Analysis](https://artificialanalysis.ai/data-api) 的内部使用范围。运行 python scripts/aa_local.py 时只在本机输入密钥，浏览器读取导出文件，不把数据放进公开仓库、网页产物或飞书。
+
+本地检验可运行 python scripts/test_public.py。历史归档保留当时的信息，不把未获得原始证据的标题强行扩展为分析。

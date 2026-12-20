@@ -80,6 +80,15 @@ def rank(row, now):
         score += 6
     if row["kind"] in {"媒体","研究"} and re.search("预计|认为|观点|predict|opinion",row["orig_title"],re.I):
         score -= 6
+    title = row['orig_title']
+    if re.search(r'巨鲸|鲸鱼|资金净流|ETF.*flows|资金费率|持仓量|guidance|季度业绩|财报|资本开支',title,re.I):
+        score += 16
+    if re.search(r'钱包私钥|助记词|八卦|娱乐|lawsuit seeks|settlement from a|favorite installer|movie|杀疯了|神了',title,re.I):
+        score -= 45
+    if row.get('facts_url'):
+        score += 12
+    if row.get('kind')=='研究' and row['source'] in ('arxiv_ai','hf_papers'):
+        score -= 3
     return score - age*.44 + (3 if row.get('also_reported_by') else 0)
 
 
@@ -163,6 +172,15 @@ def prepare(rows, now, ua, max_calls):
     fallback = get_gemini_fallback_model(model)
     done = hits = calls = 0
     pending = []
+    # Reuse reviewed summaries even when a story moves below the full-text candidate limit.
+    for row in ordered:
+        if row.get("analysis") or row in targets:
+            continue
+        key_cached=cache.get("review-"+sha256_text(row["url"]+row["revision"]))
+        if key_cached and key_cached.get("scope")=="来源摘要" and valid(key_cached,row["orig_title"]+"\n"+row["raw_summary"]):
+            row.update(title=key_cached["title"],summary=key_cached["summary"],translated=True,
+                       analysis=dict(impact=key_cached["impact"],analyzer=key_cached["analyzer"],evidence_scope="来源摘要"))
+            hits += 1
     if key:
         need = [r for r in targets if not r.get('analysis')]
         with ThreadPoolExecutor(4) as pool_workers:
@@ -210,6 +228,8 @@ def prepare(rows, now, ua, max_calls):
                        analysis=dict(impact=item["impact"], analyzer=used, evidence_scope=scope))
             cache[row["evidence_revision"]] = {k:item[k] for k in ('title','summary','impact','quote')}
             cache[row["evidence_revision"]].update(analyzer=used, verified_at=now.strftime("%Y-%m-%d %H:%M CST"))
+            if scope=="来源摘要":
+                cache["review-"+sha256_text(row["url"]+row["revision"])] = dict(cache[row["evidence_revision"]],scope=scope)
             done += 1
         if done:
             save_cache(cache, path)
@@ -272,7 +292,7 @@ def prepare(rows, now, ua, max_calls):
     for r in rows:
         if r.get("analysis"):
             r['analysis']['credibility'] = r["kind"]+"来源"
-    available = [r for r in ordered if r.get('analysis') and r["kind"] != '聚合'
+    available = [r for r in ordered if not re.search("钱包私钥|助记词|杀疯了|实锤|疯抢|必涨|闭眼买",r["orig_title"]) and r.get('analysis') and r["kind"] != '聚合'
                  and (r["kind"]!="监管" or r.get("facts_url"))]
     recent = [r for r in available if now-datetime.fromisoformat(r["time"]) < timedelta(hours=48)]
     picks = balanced(recent + [r for r in available if r not in recent], 8)

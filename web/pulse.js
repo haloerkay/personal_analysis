@@ -598,7 +598,7 @@ function renderExternalHotPanel(){
  }
 }
 
-let period='daily',order='gain',aaRows=[];
+let period='daily',order='gain',aaRows=[],analyzedOnly=false;
 function renderProjects(){
  const projects=d.projects||{},entries=[...(projects[period]||[])].sort((a,b)=>b[order]-a[order]);
  $('ghStamp').textContent=(period==='daily'?'今日':'本周')+' · '+entries.length+' 个项目 · '+(projects.updated||d.generated).slice(0,16).replace('T',' ')+' 北京时间';
@@ -699,7 +699,14 @@ function render(){
   $('filters').append(b);
  });
 
+ if(view==='hot'||view==='feed'){
+  const filter=el('button',analyzedOnly?'on':'','仅看 AI 简析');
+  filter.type='button';filter.setAttribute('aria-pressed',String(analyzedOnly));
+  filter.onclick=()=>{analyzedOnly=!analyzedOnly;limit=12;render()};
+  $('filters').append(filter);
+ }
  const rows=baseRows.filter(s=>{
+  if(analyzedOnly&&(view==='hot'||view==='feed')&&!s.analysis)return false;
   if(view!=='brief'&&cat>=0&&!storyTags(s).includes(cat))return false;
   if(src&&src!==s.source)return false;
   if(view==='feed'&&onlyUnread&&readIds.has(s.id))return false;
@@ -745,7 +752,7 @@ function render(){
   rows.sort((a,b)=>feedSort==='hot'?(hotScoreFor(b)-hotScoreFor(a)||b.time.localeCompare(a.time)):b.time.localeCompare(a.time));
   rows.slice(0,limit).forEach((s,i)=>$('list').append(buildArticleCard(s,i+1,false)));
   if(!rows.length){
-   const msg=loadingArchive?'正在加载该日期的历史归档…':(
+   const msg=loadingArchive?'正在加载该日期的历史归档…':analyzedOnly&&view==='feed'?'此范围暂无已分析的结果，可切换至近 7 日或关闭「仅看 AI 简析」。':(
     view==='saved'&&!activeQ&&cat===-1?'点击报道右侧书签即可收藏到本地浏览器':
     onlyUnread?'当前范围内没有未读报道 🎉':
     dateMode==='day'?(selectedDate===todayCST?'今日暂无符合条件的报道，可切到「近 7 日」或点击日期胶囊查看前一天。':`该日期（${selectedDate}）暂无归档报道，可打开日历选择带绿点的日期。`):

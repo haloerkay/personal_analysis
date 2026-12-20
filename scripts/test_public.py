@@ -381,3 +381,8 @@ example = '<article><a href="/org/repo/stargazers">10,195</a> <p>Example</p> <sp
 assert parse(example,"daily")[0]["gain"]==1130 and not parse(example,"weekly")
 assert "projects" in feed and 'data-view="github"' in index_html and 'data-view="models"' in index_html
 print("Delayed schedules, repository counters and navigation passed.")
+
+from brief import rank
+now = datetime.now(CST)
+event = dict(time=now.isoformat(),kind="媒体",source="panews",tickers=["BTC-USD"],orig_title="巨鲸平仓 BTC 多单")
+assert rank(event,now)>rank(dict(event,orig_title="法院要求交出钱包私钥"),now)

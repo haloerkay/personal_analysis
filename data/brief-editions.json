@@ -83,7 +83,9 @@
   "9e1db78e89eefae5": {
     "revision": "5f6947d232835e1e7308b9324968c190ca1647e668e0b2d1ce5caee0d1919446",
     "url": "https://www.ft.com/content/7b1ee53f-9ab6-4ac1-a88d-46a024da71a3?syn-25a6b1a6=1",
-    "title": "金融时报专栏讨论 AI 如何减少在线填表操作"
+    "title": "金融时报专栏讨论 AI 自动填表",
+    "summary": "专栏以在线表单为例讨论智能体如何减少重复输入。",
+    "impact": "节省录入时间的同时也会引入核对成本，尤其涉及付款或个人资料时，提交前确认仍然重要。"
   },
   "70063ac237d33239": {
     "revision": "dd8b4d604a30800db5108749f656fabc3dcbf4428b441d6a48624dfbc6f26514",
@@ -130,12 +132,16 @@
   "b194411b1bc2c5b4": {
     "revision": "1dae5dd42f6d3c1ba68986bab9fc4cb4a123f08838e2cb202b0fdf31e9410076",
     "url": "https://www.cnbc.com/2026/12/18/micron-closes-2026-on-reassuring-note-for-ai-buildout-skeptics-remain.html",
-    "title": "美光对人工智能基础设施需求保持乐观，市场仍有疑虑"
+    "title": "美光对本季度存储需求保持乐观",
+    "summary": "据 CNBC 报道，美光预计本季度营收将接近上年同期的三倍。",
+    "impact": "营收预期同时受价格和销量影响。确认需求强度需要跟踪出货量，不能仅凭收入推断供不应求。"
   },
   "aa11cd67b12e6f1f": {
     "revision": "d1a58b8c98346a042594bf0215cc1719440c6a1226c082f80ff304d96c9e8c09",
     "url": "https://www.cnbc.com/2026/12/18/microns-100-billion-ai-chip-bet-comes-for-new-yorks-rust-belt.html",
-    "title": "美光计划在纽约州投资芯片制造，当地产业面临转型"
+    "title": "美光纽约州芯片厂计划受到当地关注",
+    "summary": "CNBC 报道美光在纽约州推进芯片制造投资，当地期望借此带动产业转型。",
+    "impact": "规划投资要分阶段落实。实际新增产能取决于厂房施工、设备进场和客户认证进度。"
   },
   "0692d212e2e3ad27": {
     "revision": "6a4cf64080df5cb65f2e2233fc10f560b8d908959c05ddc8f0729cdac6374379",
@@ -169,12 +175,16 @@
   "7108c3241460b7e4": {
     "revision": "5b33f01834643fcdeea32826860b6eb56405cbde0e852cd91c12e8e1e7f5eaff",
     "url": "https://www.cnbc.com/2026/12/18/amazon-signs-deal-with-rival-zipline-to-boost-drone-deliveries.html",
-    "title": "亚马逊与 Zipline 签署无人机配送协议"
+    "title": "亚马逊与 Zipline 合作开展无人机配送",
+    "summary": "据报道，Zipline 将在部分地区为亚马逊承担当日达等快速配送服务。",
+    "impact": "规模化取决于每单运输成本和可覆盖区域，局部试点很难直接代表整个配送网络的效率。"
   },
   "81d5c3cae86dbff8": {
     "revision": "80b0fbb9a0e7bbd896311e34c78fbc0702b2d4311854df8b821d6d5e22682b90",
     "url": "https://blog.github.com/changelog/2026-12-18-github-copilot-models-deprecated-on-december-18-2026/",
-    "title": "GitHub Copilot 停用部分模型，涉及聊天及代码补全等功能"
+    "title": "GitHub Copilot 停用部分旧模型",
+    "summary": "GitHub 公告显示，部分模型退出聊天、行内编辑、智能体及代码补全等使用场景。",
+    "impact": "固定选择旧模型的团队需要复核默认设置。迁移后应对照同类任务的通过率和用量。"
   },
   "644219bfaa4fa18c": {
     "revision": "baacc8afc0939116e075a1234ae3ee882ba569e80704988d83874aa1246aa55d",
@@ -184,7 +194,9 @@
   "6f199a3390449043": {
     "revision": "744465cb17154e04f60c74f1bca8881501b4a92ce86f5b03c9d58e54e4f264b1",
     "url": "https://latent.space/p/databricks-unity-ontology/",
-    "title": "Databricks 讨论开源统一数据语义框架的原因"
+    "title": "Databricks 开源统一数据语义工具",
+    "summary": "Latent Space 介绍了 Databricks 开源 Unity Ontology 的背景及其在数据平台中的定位。",
+    "impact": "统一业务对象的定义可能减少跨系统查询歧义，效果仍取决于企业原有数据治理质量。"
   },
   "5deaeedc4f145dbf": {
     "revision": "ead20f049253daeab9c07f46fe25ff6528d4b3979e36ed7e19386ca7ff33a049",
@@ -204,7 +216,9 @@
   "88243b2551bd3a7b": {
     "revision": "8d9816b8fe992b68fbb252043216901a09334a4a34fe70b3bec903b2c72e9913",
     "url": "https://openai.com/index/how-we-built-intelligent-ui",
-    "title": "OpenAI 介绍 ChatGPT 智能交互界面的工程设计"
+    "title": "OpenAI 介绍 ChatGPT 智能交互界面的工程设计",
+    "summary": "OpenAI 说明如何结合新的响应格式、服务端编译器与各平台原生渲染器生成交互界面。",
+    "impact": "分离内容与渲染有助于适配多端。平台差异带来的交互一致性仍需要单独测试。"
   },
   "b08a8c21b977119f": {
     "revision": "ad269561bb4b0a5b67b79140dcf48599cfa191ede8f5f8b8d880c0ff52150298",
@@ -219,7 +233,9 @@
   "cafa28babd98a68f": {
     "revision": "869a332926143ff31c021618bfbe29c72cd2b2d7000acc88b151efa6f4765e02",
     "url": "https://openai.com/business/customer-stories/qodo",
-    "title": "OpenAI 案例称 Qodo 代码审查速度提高且词元消耗下降"
+    "title": "OpenAI 案例称 Qodo 的代码审查速度提高",
+    "summary": "OpenAI 发布 Qodo 案例，称在项目所测场景中审查速度提高，词元消耗减少。",
+    "impact": "实际成本还取决于审查发现能否被采纳，以及误报造成的人工复核时间。单个案例难以外推。"
   },
   "69748ed582278ac1": {
     "revision": "3c69a362e2be30db0dcfa16da3689f2c99f50cfc28e521bd2710bcf2b857b0f6",
@@ -229,12 +245,16 @@
   "784bda58b724310b": {
     "revision": "ae57db7552edfe59082fa6f8cf21994fd8334d0015be8ca8bd0abead7d3cdeb9",
     "url": "https://www.dlnews.com/articles/regulation/wisdomtree-gets-sec-staff-no-action-letter-for-tokenized-etf/",
-    "title": "美国证券监管人员就 WisdomTree 代币化基金出具不采取行动函"
+    "title": "WisdomTree 代币化基金方案取得监管工作人员回函",
+    "summary": "据 DL News 报道，WisdomTree 的代币化基金方案获得美国证券监管工作人员的不采取行动函。",
+    "impact": "回函适用范围受申请方案约束，无法据此推断所有代币化基金都获准采用同一流程。"
   },
   "7f74e397473d20f2": {
     "revision": "1ac85f5188a7cafa1db145dc71602d3b5ce8d90ba0d043af56f022842be253ac",
     "url": "https://www.dlnews.com/articles/regulation/occ-opens-stablecoin-licensing-under-genius-act/",
-    "title": "美国货币监理署启动稳定币许可申请"
+    "title": "美国货币监理署启动稳定币许可申请",
+    "summary": "据 DL News 报道，美国货币监理署已启动稳定币相关许可申请程序。",
+    "impact": "启动受理与正式获批之间仍有审核环节，实际市场格局要看最终许可名单和实施条件。"
   },
   "26040c66e29ca444": {
     "revision": "938f81864af9a588e0d9fce5991fe6139fa9d0d74ac6891c81e04201c8bc8149",
@@ -244,12 +264,16 @@
   "c55ac896ce09b958": {
     "revision": "079e6ea767019d2bbe7803f41b47f8ef4cb3243ac31bcce26b6e336fb930fa8f",
     "url": "https://blog.google/innovation-and-ai/technology/health/embeddinggemma-biomed/",
-    "title": "谷歌发布面向生物医学领域的向量模型"
+    "title": "谷歌推出面向生物医学资料的向量模型",
+    "summary": "谷歌介绍了面向专业资料的多模态搜索和分类模型 EmbeddingGemma。",
+    "impact": "检索质量需要在实际资料上测试，分类指标不能直接代表其他领域的可用性。"
   },
   "e5453592470cc1df": {
     "revision": "a81f63ea3f7cf123f4015badade0dd359f5661233ef3515da684a0788805fdf7",
     "url": "https://blog.google/products-and-platforms/products/search/google-finance-ios-app/",
-    "title": "谷歌财经推出苹果手机版应用，提供实时行情"
+    "title": "谷歌财经在苹果手机上线新版应用",
+    "summary": "谷歌发布苹果手机端财经应用，支持跟踪投资组合及查看行情。",
+    "impact": "移动端查询成本降低，行情延迟和覆盖范围仍取决于所在市场及数据授权。"
   },
   "f8f3724658972243": {
     "revision": "1e9b24b6032cb798ec6f2dff85e7ed4ff429aa1801e8c8b658df4e2837b1e987",
@@ -264,7 +288,9 @@
   "699859a80f98f8df": {
     "revision": "7c7789367eeaf734adc875ca95d01fa6b22885a979b4c3f99d9a9812d04cf550",
     "url": "https://www.anthropic.com/conjectures",
-    "title": "Anthropic 发布 Claude 科学假说项目"
+    "title": "Anthropic 公布 Claude 辅助生成的研究假说",
+    "summary": "Anthropic 介绍团队如何用 Claude 从公开数据中寻找规律，并整理出待验证的候选假说。",
+    "impact": "候选数量反映搜索范围，真实研究价值仍取决于独立复核通过的比例。"
   },
   "f2fa605e58ec3ccf": {
     "revision": "ed59883b2bf066f909b7a69a40994b487c82df906fb33a0c34af654528fe11c2",
@@ -284,12 +310,16 @@
   "cf141fdc12f8c7b1": {
     "revision": "3c73ba66facf8404c4a31c478a83c59564523d17566f0f95d1e1092230852d74",
     "url": "https://www.anthropic.com/news/model-hardware-standard-arm",
-    "title": "Anthropic 携手 Arm 推进模型硬件标准"
+    "title": "Anthropic 与 Arm 扩展模型硬件标准",
+    "summary": "双方围绕模型硬件标准开展合作，以扩展智能体可操作的物理设备范围。",
+    "impact": "标准化接口可能降低设备适配成本。能否普及还取决于厂商支持与权限隔离。"
   },
   "9ffe27ef094a6aa3": {
     "revision": "e459bfd254ce7f2ee2a07f9f65b055159dc72dd7bd6822dbd51698f788f7922b",
     "url": "https://simonwillison.net/2026/Dec/15/fly-sprites-datasette-agent/",
-    "title": "开发者介绍如何为数据分析智能体隔离代码运行环境"
+    "title": "开发者介绍如何隔离数据分析智能体的代码运行环境",
+    "summary": "作者以 Datasette Agent 为例介绍使用独立环境执行生成代码的方式。",
+    "impact": "隔离执行有助于区分数据处理与主应用权限，但仍需限制可读取的数据范围。"
   },
   "6b2e7b3a5c370fec": {
     "revision": "e6fc314a2cf0f3cdfe961031095919a47ccc63a27bb6b6d42fe53a19e764d689",
@@ -304,7 +334,9 @@
   "93b7b93175665666": {
     "revision": "01644ccbf30e3a31aba86b1c4bf200f4db639e75c494e591942d8bff1cf1fbd0",
     "url": "https://www.interconnects.ai/p/can-you-trust-hugging-face-downloads",
-    "title": "研究者讨论模型下载量能否反映实际使用情况"
+    "title": "模型下载量能否代表真实采用率引发讨论",
+    "summary": "Interconnects 讨论使用 Hugging Face 下载量评估模型成功程度的局限。",
+    "impact": "重复下载和自动构建可能放大计数，建议同时观察持续使用和实际部署情况。"
   },
   "3bf2390ef181a142": {
     "revision": "f32c7c59f2e1fd4d2be5a95bc334025cbc95bed9c42df22fb1cc2a9ba9be5002",
@@ -319,11 +351,118 @@
   "64226b11764c0f89": {
     "revision": "460832caf9d2fbea57813b040cb27eefca80f065dcfd72254a8efc6041ccd92f",
     "url": "https://research.glassnode.com/btc-market-pulse-week-51-2026/",
-    "title": "链上周报关注比特币价格企稳与资金流向"
+    "title": "链上周报观察到比特币 ETF 回流与杠杆偏弱并存",
+    "summary": "Glassnode 周报指出，ETF 资金回流时，衍生品持仓仍偏低，部分链上资本指标继续收缩。",
+    "impact": "不同渠道的资金方向可能分化。只有后续多日净流入和链上资本指标同时改善，需求恢复的证据才更充分。"
   },
   "ff4daafcc383bc0f": {
     "revision": "222bd6de44ebdf4791cf3ad1f9091e48f3ea92ae29e546f313a10bb808cbcf49",
     "url": "https://www.interconnects.ai/p/latest-open-artifacts-26-new-deepseek",
     "title": "开源周报追踪深度求索、通义千问等模型进展"
+  },
+  "58c95976a78b7cd6": {
+    "revision": "ca1978a7368e463410df4b41caadedb0c3b650470de7f15cb29d73ef23befe47",
+    "url": "https://www.panewslab.com/zh/articles/01a2920d-6787-7650-bd53-21e51f1d0352",
+    "title": "链上观察称某地址平掉 BTC 和 ETH 多单",
+    "summary": "据 PANews 转述 Onchain Lens，某地址在 Hyperliquid 平掉合计约 5642 万美元多单，估计获利 33.69 万美元。",
+    "impact": "单个地址平多意味着该账户减少了合约敞口。是否伴随现货卖出，仍需成交记录佐证。"
+  },
+  "3c1ac6850de6d0df": {
+    "revision": "e725648ab0f0ba73b969b6fb547318e8905dbe26bbc139368b32a5f11eb6bddd",
+    "url": "https://wallstreetcn.com/articles/3788527",
+    "title": "美银策略师质疑超卖信号能否确认股市见底",
+    "summary": "据华尔街见闻转述，策略师认为仓位尚未显示充分恐慌，建议关注就业、通胀和银行业数据。",
+    "impact": "技术指标反映近期下跌幅度，无法单独判断盈利预期是否企稳。历史反弹频率也取决于样本选择。"
+  },
+  "ab8269ab9cff27b5": {
+    "revision": "4d60e46aef0a33563188623a0884941ea17d27f68863a8a700e709b0d6eefdf1",
+    "url": "https://www.panewslab.com/zh/articles/01a291eb-e296-71c7-84dd-b7ed96019474",
+    "title": "法国兴业银行将欧元稳定币用于内部结算",
+    "summary": "PANews 报道，法国兴业银行把旗下机构发行的 EURCV 纳入集团财资管理，用于内部资金结算。",
+    "impact": "集团内调拨可检验非营业时段的结算效率。外部需求还要看其他机构是否接入和实际成交量。"
+  },
+  "c7596852b66d4df3": {
+    "revision": "c89f2bba0e0fa313b1476283955662ecec7119e24976b08ef13b291394e57bc7",
+    "url": "https://wallstreetcn.com/articles/3788523",
+    "title": "圣诞周美股关注消费支出与物价数据",
+    "summary": "华尔街见闻将美国个人消费支出物价数据和缩短的交易周列为下周看点。",
+    "impact": "较少的交易时段可能让流动性集中在数据公布前后。解读盘中涨跌时需对照成交量和利率变化。"
+  },
+  "a80aef056ae152e8": {
+    "revision": "39626b60cb556e0fb0e8c5c4d728d1242be95469c4ef05383834109d9d0623c3",
+    "url": "https://wallstreetcn.com/articles/3788521",
+    "title": "美国人工智能监管方案引发行业讨论",
+    "summary": "华尔街见闻报道，人工智能企业与美国议员正在讨论联邦层面的监管安排。",
+    "impact": "监管成本取决于最终文本的适用范围，企业倡议不能当作已经实施的法规。"
+  },
+  "a077186f78fc98de": {
+    "revision": "152a9349e7314082f1fa40af8bfb088fc137c1d6a6626d7d5012bf17e3f6a176",
+    "url": "https://www.theverge.com/podcast/1059120/ai-backlash-2026-anthropic-openai-jensen-huang-nvidia-year-end-review",
+    "title": "科技媒体回顾人工智能能力进步与公众争议",
+    "summary": "The Verge 的年度回顾把模型能力提升与社会争议放在一起讨论。",
+    "impact": "产品能力提升能否转化为用户留存，还取决于信任、数据使用边界和用户实际体验。"
+  },
+  "60dc2bee3d469cf4": {
+    "revision": "c3ea3c9b2ef2000e836e0e840bb621530133bc08cb939aae68c81932f571765e",
+    "url": "https://www.theblock.co/news/defi/2026-12-19-audited-defi-protocols-panoptic-and-evaa-lose-over-1-5-million-in-separate-exploits-456225",
+    "title": "两项去中心化金融协议报告损失",
+    "summary": "据媒体报道，Panoptic 和 EVAA 虽曾接受审计，仍出现资金损失。",
+    "impact": "历史审计只覆盖特定时间和范围。损失规模、影响用户及补偿方式应以项目方复盘为准。"
+  },
+  "08a2c882841f245d": {
+    "revision": "4d2948c2554385297240e024104f54026827e90a36bacacbe8ecb50e7b98932f",
+    "url": "https://www.theblock.co/news/defi/2026-12-19-gala-games-hacker-nets-4-5-million-in-exploit-that-researcher-links-to-recent-fusionist-attack-456215",
+    "title": "Gala Games 跨链桥出现异常，项目方尝试暂停服务",
+    "summary": "报道指出，Gala 在异常发生后尝试暂停以太坊跨链桥。",
+    "impact": "暂停可能影响用户跨链到账时间。应区分异常转移总额、可追回资金与最终损失。"
+  },
+  "7d0a0ada170a1010": {
+    "revision": "92ed74c527ceade4506973b6b87dcdd6ace48986a1eccc39ff38cf2ce84d667b",
+    "url": "https://www.chinanews.com.cn/cj/2026/12-19/10751747.shtml",
+    "title": "人工智能产业科协在杭州成立",
+    "summary": "中新网报道，人工智能产业科协在杭州成立。",
+    "impact": "后续能否形成实际合作，要看公开的联合项目和参与单位，成立本身不足以说明产业订单增加。"
+  },
+  "ef9e4bc38abeaba4": {
+    "revision": "f1545374bc41f757ccffc264e962b51f1e9d89155312dddbccfc84036040b164",
+    "url": "https://blog.github.com/ai-and-ml/how-github-copilot-fusion-picks-a-model-and-other-questions-from-github-copilot-day/",
+    "title": "GitHub 解释 Copilot Fusion 如何选择模型",
+    "summary": "GitHub 在开发者活动问答中介绍了 Copilot Fusion 的模型选择机制。",
+    "impact": "自动选模减少了手动配置，但也可能改变同一任务的延迟和用量，需要按实际工作负载评估。"
+  },
+  "fdbc306787800d20": {
+    "revision": "f52f0fed89f131d74318d9f7734af03e7652f8f9f6f0afe9dd17d04ddcbd68d4",
+    "url": "https://github.com/openai/codex/releases/tag/rust-v0.179.0",
+    "title": "Codex 新版改进专注视图和终端文本选择",
+    "summary": "官方更新日志显示，Codex 可隐藏两侧面板而保留草稿，并支持通过键盘选择和复制会话文本。",
+    "impact": "长会话中的上下文切换可能减少。这次变化主要影响操作效率，不能直接推断代码生成质量提高。"
+  },
+  "8e7b1ebc00f5ca21": {
+    "revision": "b4afa1a6c9537cc31732f698d44cdf46e045657c7d9e97310e552bf707fe0bb6",
+    "url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.352",
+    "title": "Claude Code 支持一次审查相互依赖的多个分支",
+    "summary": "新版可通过命令批量审查存在依赖关系的分支，并按对应分支整理发现的问题。",
+    "impact": "这一改动有助于定位跨分支引入的问题，仍需核对分支顺序与每项修改的实际责任范围。"
+  },
+  "d620ac5af80014de": {
+    "revision": "379a424ede82fcc63ad824fe558de87772a745f153637d392cbb72ec98475be1",
+    "url": "https://huggingface.co/papers/2612.29393",
+    "title": "研究人员提出衡量智能体适应陌生环境的基准",
+    "summary": "研究关注智能体能否在陌生三维场景下，从第一人称观察中识别可执行操作。",
+    "impact": "评测有助于区分预先记住操作和现场推断能力。模拟场景表现仍需在真实环境复核。"
+  },
+  "8466f936cf34892e": {
+    "revision": "819356ffa5f11c0e7d0c216a57b9fa613e438948fa3bf581bb9d6b3f7095a0f1",
+    "url": "https://huggingface.co/papers/2612.28817",
+    "title": "新评测考察智能体能否把抽象目标转成三维操作",
+    "summary": "研究者提出 ARC-AGI-3D，使用带物理约束的多种场景测试智能体的视觉交互与任务执行。",
+    "impact": "任务完成情况能补充纯问答评测。不同模型的工具权限和操作预算必须一致，分数才便于比较。"
+  },
+  "53b37140b48b8cb9": {
+    "revision": "b4fac1c491b86a4a8f755d36bc49e1f99cca47ac6272f1409392727ae2f9e99e",
+    "url": "https://huggingface.co/papers/2612.28814",
+    "title": "研究团队尝试直接评估推荐系统的用户画像",
+    "summary": "论文关注自然语言画像能否忠实概括真实交互记录，而非单看推荐效果。",
+    "impact": "推荐命中可能掩盖错误的用户偏好推断。直接核验画像有助于定位错误来自摘要还是排序。"
   }
 }
