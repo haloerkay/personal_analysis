@@ -2,7 +2,7 @@
 
 [Pulse 科技与市场简报](https://haloerkay.github.io/personal_analysis/) · [飞书配置与网页部署](docs/pulse.md)
 
-公开版每天按北京时间 07:23 和 19:53 启动，发布后按配置发送飞书卡片。精选提供核心事实与 AI 简析，另有未来七天重要日历、科技股行情和加密 ETF 资金流。网页使用公开订阅源，与各应用里的私人 AI 定时报告独立。
+公开版通过 GitHub Actions 调度，早晚报计划于北京时间 07:23 和 19:53 启动，发布后按配置发送飞书卡片。精选提供核心事实与 AI 简析，另有未来七天重要日历、科技股行情和加密 ETF 资金流。网页使用公开订阅源，与各应用里的私人 AI 定时报告独立。行情任务同时检查漏发和漏更，详见[定时更新与补跑](docs/cron-setup.md)。
 
 > **公开仓库隐私提示**：本仓库当前为 **PUBLIC**（公开）仓库，仅包含**通用方案、提示词模板、公开信源配置、采集与发布脚本、测试和独立的公开仓位观察器**。请勿在此仓库提交任何个人持仓、实盘成交、API Key、Webhook URL、私有偏好或本机路径；如需保存个人复盘、私有交易员参数或 Obsidian 私人笔记，请另建 **Private** 仓库或放入已被 `.gitignore` 忽略的 `local/` 目录。
 
@@ -104,7 +104,8 @@ personal_analysis/
 | **已实测（2026-12-19）** | 仓库结构与隐私扫描（`validate_repo.py`）、离线回归验收（`test_acceptance.py`：首采 / 重复 0 新增 / 仅时间变更不误报正文变更 / >400 字正文修订置顶“内容变更待核实” / 单错误页退出 2 / 合法空 feed 单列 / 部分失败标覆盖不全 / 非法参数退出 2）、Worker 载荷判定单测、15 个公开源与 OKX 公开列表接口的本地连通性 |
 | **已实测** | [云端 RSS 手动采集](https://github.com/haloerkay/personal_analysis/actions/workflows/rss-digest.yml) 已验证报告上传与下载。工作流成功只代表至少一个来源可用，请查看报告中的信源覆盖。HTTP 采集支持 gzip，传输及解压后的单源上限均为 16 MiB。 |
 | **待验证 / 未实测** | **手机锁屏通知**、**ChatGPT / Gemini 定时任务实际触发与额度消耗**、Gemini 定时功能入口（聊天 10 vs 独立 Tasks 10/50）、学生订阅在 AI Studio Billing 的真实额度、券商/OKX App 行情提醒、真实公开交易员身份与 `uniqueCode` 核实（本地私有进行） |
-| **尚未部署** | Cloudflare Workers + D1、飞书/Telegram/Bark 自动推送、Gemini API 自动调用、Obsidian 私有知识库同步 |
+| **公开版已上线** | GitHub Pages、飞书群卡片、Gemini API 和 DeepSeek 限额备用通道。 |
+| **尚未部署** | Cloudflare Workers + D1、Telegram/Bark 推送、Obsidian 私有知识库同步 |
 
 ---
 
