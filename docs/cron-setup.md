@@ -4,23 +4,19 @@
 
 ## 当前调度
 
-仅启用 GitHub Actions。具体时段见[公开版说明](pulse.md)。早报补发截至 11:30 前，晚报截至 23:30 前，均为北京时间。网页独立更新不发常规群消息。
+GitHub Actions 提供基础调度。外部巡检须在 Google 账号中另行授权和安装。具体时段见[公开版说明](pulse.md)。早报补发截至 11:30 前，晚报截至 23:30 前，均为北京时间。网页独立更新不发常规群消息。
 
-1. [简报工作流](../.github/workflows/public-brief.yml) 根据北京时间和原始触发计划判断，过期任务不跨期发送。网页专用的多小时表达式单独处理。
+1. [简报工作流](../.github/workflows/public-brief.yml) 根据北京时间和原始触发计划判断，过期任务不跨期发送。每小时第 31 分核对网页记录，距成功上线的内容生成时间满 55 分钟才安排网页更新。
 2. [行情工作流](../.github/workflows/market-hourly.yml) 的检查任务与行情抓取并行。它在每小时第 07、37 分的计划运行中使用仓库内置令牌检查发布状态。仅当缺少有效记录且没有正在运行的简报时才请求补跑。手动运行行情可以查看判断结果，不触发补跑。
 3. 查看 pulse-data 分支的 last-pages-build.txt 确认最近成功发布的内容时间。last-feishu-slot.txt 和 last-feishu-push.txt 分别记录已确认的早晚报期次和时间。若飞书已接收但状态写入失败，重试可能重复。
 4. 排查时检查任务摘要里的 skip_run、deliver 和 due。没有确认记录时，先对照飞书群和网页再手动重试。网页发布成功与手机收到通知是两个独立结果。
 5. 修改定时表达式时同步检查 scripts/slots.py，并运行 python scripts/test_slots.py。GitHub 可能延迟或遗漏定时事件，同一平台上的补跑无法覆盖整个平台的中断。
 
-## 独立云端巡检与每小时网页更新（推荐启用）
+## 独立云端巡检
 
-1. **自愈补跑监控器（24/7 云端，无需服务器）**：
-   - **行情与链上快照（全天 24/7）**：每 **15 分钟**巡检 `pulse-data/market.json`，超过 **50 分钟**未更新且无运行中任务 → 自动补跑 `market-hourly.yml`（0 AI Token，不重部署 Pages）；
-   - **早/晚报 + 飞书推送**：北京时间 **07:20–11:29** 与 **19:50–23:29** 窗口内巡检 `pulse-data/last-feishu-slot.txt`（含凌晨误标防御，与 `scripts/slots.py` 一致），未发送当前时段 → 自动补跑 `public-brief.yml` 并推送飞书；
-   - **网页每小时更新（北京时间 `07:20–23:30`）**：巡检 `pulse-data/last-pages-build.txt`，超过 **55 分钟**未更新且本轮未刚触发简报 → 自动触发 **无飞书** 的 `public-brief.yml`（`send_feishu=false, skip_if_pushed_recently=false`），绝不刷屏飞书也不改动推送锁；凌晨 `23:31–07:19` 自动休眠；
-   - 自带失败退避（行情 15 分钟、简报/网页 25 分钟），并在 **PAT 过期（401/403）或行情滞后超 3 小时**时可选发飞书告警。
+新版 Apps Script 每 5 分钟检查一次。全天候检查网页和行情，分别在数据达到 55、30 分钟时尝试请求更新。早晚报优先。自动网页请求使用 expected_issue=hourly，运行前再检查一次，始终禁止发送飞书简报。
 
----
+无需电脑常开。两轮巡检间隔、GitHub 排队、模型和 Pages 部署耗时均可能延长更新间隔。若部署超时，成功标记保留上期值，下一次巡检在退避期结束后重新检查。Cloudflare 旧方案的运行窗口与此不同，无需同时启用。
 
 ## 配置外部触发器
 
@@ -37,21 +33,14 @@
 
 ---
 
-### 方案 A（最省事推荐，无需新注册账号）：Google Apps Script
+### 方案 A · Google Apps Script
 
-直接复用你现有的 Google 账号，免费额度远超需求（每天运行约 3 分钟 / 限额 90 分钟，请求约 300 次 / 限额 20,000 次）。
-
-1. 打开 https://script.google.com/ → **新建项目**（命名为 `pulse-cron-watchdog`）。
-2. 将 [scripts/gas_cron_dispatcher.gs](../scripts/gas_cron_dispatcher.gs) 的全部代码粘贴覆盖 `Code.gs`，点击保存。
-3. 点击左侧 **项目设置（齿轮）→ 脚本属性 → 添加脚本属性**：
-   - `GITHUB_REPO` = `haloerkay/personal_analysis`
-   - `GITHUB_REF` = `main`
-   - `GH_DISPATCH_TOKEN` = 第 1 步生成的 Fine-grained PAT
-   - `FEISHU_WEBHOOK` = （可选）你的飞书机器人 Webhook，仅用于 Token 过期或滞后超 3 小时告警
-4. 回到编辑器顶部函数下拉框，选择 **`installTriggers`** → 点击 **运行** → 按提示授权一次即可。
-5. （可选）选择 **`status`** 点运行，核对输出的北京时间、行情快照时间与 `lastFeishuSlot`。
-
----
+1. 打开 [Apps Script](https://script.google.com/home)，进入已有的 pulse-cron-watchdog 项目。首次使用时创建该项目。
+2. 将 [最新脚本](../scripts/gas_cron_dispatcher.gs) 复制到代码.gs 并保存。保留原来的脚本属性。密钥只填写到脚本属性，切勿写入源码。
+3. 首次使用时设置 GH_DISPATCH_TOKEN。仓库名和分支默认使用 haloerkay/personal_analysis 和 main。脚本端不需要模型密钥。FEISHU_WEBHOOK 可省略。
+4. 运行 status 检查 GitHub 读取权限。运行 installTriggers 一次并完成 Google 授权。若浏览器拦截授权窗口，点击地址栏右侧的拦截提示打开本次 Google 授权链接。
+5. 在触发器页面确认仅有一个 checkAndDispatch 的时间触发器，间隔每 5 分钟。也可直接在页面选择该函数、时间驱动、分钟定时器、每 5 分钟并保存，两种安装方式选一种。
+6. 在脚本执行页面检查时间驱动记录。web_fresh 表示网页仍新鲜，web_dispatched 表示提交了更新请求，最终以 GitHub 的 Publish website 和 last-pages-build.txt 为准。HTTP 403 时检查 Actions 读写权限及令牌有效期。
 
 ### 方案 B（备选，全球边缘最稳）：Cloudflare Workers Cron
 

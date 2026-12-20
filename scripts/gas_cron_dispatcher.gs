@@ -1,13 +1,13 @@
 /**
  * Google Apps Script 自愈定时监控器（无需服务器、无需新注册账号，直接用现有 Google 账号免费运行）。
  *
- * 调度策略（每 15 分钟巡检一次）：
- *   1) 行情与链上快照（market-hourly.yml）：全天 24/7，超过 50 分钟未更新自动补跑（0 AI Token，不重部署网页）
+ * 调度策略（每 5 分钟巡检一次）：
+ *   1) 行情与链上快照（market-hourly.yml）：全天 24/7，满 30 分钟未更新自动补跑（0 AI Token，不重部署网页）
  *   2) 早报 / 晚报 + 飞书推送（public-brief.yml，send_feishu=true）：
  *        北京时间 07:20–11:29 -> YYYY-MM-DD-am（含凌晨误标防御，与 scripts/slots.py 一致）
  *        北京时间 19:50–23:29 -> YYYY-MM-DD-pm
  *   3) 网页每小时更新（public-brief.yml，send_feishu=false）：
- *        北京时间 07:20–23:30，若 last-pages-build.txt 超过 55 分钟未更新则自动刷新网页（绝不发飞书、不改推送锁）
+ *        全天，若 last-pages-build.txt 满 55 分钟未更新则自动刷新网页（绝不发飞书、不改推送锁）
  *
  * 安装步骤（约 3 分钟）：
  * 1. 打开 https://script.google.com/ -> 新建项目（命名：pulse-cron-watchdog）
@@ -23,11 +23,11 @@
 
 const MARKET_WORKFLOW = "market-hourly.yml";
 const BRIEF_WORKFLOW = "public-brief.yml";
-const MARKET_STALE_MINUTES = 50;
+const MARKET_STALE_MINUTES = 30;
 const MARKET_ALERT_MINUTES = 180;
 const WEB_STALE_MINUTES = 55;
 const MARKET_RETRY_BACKOFF_MINUTES = 15;
-const BRIEF_RETRY_BACKOFF_MINUTES = 25;
+const BRIEF_RETRY_BACKOFF_MINUTES = 15;
 const CST_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 function getConfig_() {
@@ -65,11 +65,6 @@ function resolveExpectedSlot_(nowMs) {
     return cst.date + "-pm";
   }
   return null;
-}
-
-function isWebRefreshWindow_(nowMs) {
-  const cst = getCstParts_(nowMs);
-  return cst.totalMinutes >= 7 * 60 + 20 && cst.totalMinutes <= 23 * 60 + 30;
 }
 
 function isBriefSlotDelivered_(expectedSlot, lastSlotRaw, lastPushRaw) {
@@ -168,7 +163,7 @@ function dispatchWorkflow_(cfg, workflow, inputs) {
       muteHttpExceptions: true,
     });
     lastCode = resp.getResponseCode();
-    if (lastCode === 204) return;
+    if (lastCode === 204 || lastCode === 200) return;
     lastBody = resp.getContentText("UTF-8").slice(0, 200);
     if (lastCode < 500) break;
     Utilities.sleep(1500);
@@ -192,6 +187,16 @@ function sendAlert_(cfg, msg) {
 }
 
 function checkAndDispatch() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return "already checking";
+  try {
+    return runChecks_();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function runChecks_() {
   const cfg = getConfig_();
   if (!cfg.repo || !cfg.token) {
     throw new Error("请在「脚本属性」中设置 GITHUB_REPO 和 GH_DISPATCH_TOKEN。");
@@ -201,7 +206,7 @@ function checkAndDispatch() {
   const actions = [];
   const errors = [];
 
-  // 1) 行情快照（24/7，超过 50 分钟自动补跑）
+  // 1) 行情快照（24/7，满 30 分钟自动补跑）
   try {
     const rawMarket = readPulseDataFile_(cfg, "market.json");
     let marketAge = null;
@@ -246,11 +251,12 @@ function checkAndDispatch() {
         actions.push(BRIEF_WORKFLOW + ":slot_done(" + slot + ")");
       } else {
         briefHandled = true;
-        const reason = shouldBackoff_(loadBriefRuns_(), BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
+        const reason = shouldBackoff_(loadBriefRuns_(), 5, nowMs);
         if (reason) {
           actions.push(BRIEF_WORKFLOW + ":feishu_skip(" + reason + ")");
         } else {
           dispatchWorkflow_(cfg, BRIEF_WORKFLOW, {
+            expected_issue: slot,
             send_feishu: "true",
             skip_if_pushed_recently: "true",
           });
@@ -265,31 +271,28 @@ function checkAndDispatch() {
     actions.push(BRIEF_WORKFLOW + ":feishu_outside_window");
   }
 
-  // 3) 网页每小时更新（仅北京时间 07:20–23:30，绝不推送飞书）
+  // 3) 网页每小时更新（全天，绝不推送飞书）
   if (!briefHandled) {
-    if (isWebRefreshWindow_(nowMs)) {
-      try {
-        const rawPages = readPulseDataFile_(cfg, "last-pages-build.txt");
-        const pagesAge = parseUnixStampAgeMinutes_(rawPages, nowMs);
-        if (pagesAge === null || pagesAge >= WEB_STALE_MINUTES) {
-          const reason = shouldBackoff_(loadBriefRuns_(), BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
-          if (reason) {
-            actions.push(BRIEF_WORKFLOW + ":web_skip(" + reason + ",age=" + pagesAge + "m)");
-          } else {
-            dispatchWorkflow_(cfg, BRIEF_WORKFLOW, {
-              send_feishu: "false",
-              skip_if_pushed_recently: "false",
-            });
-            actions.push(BRIEF_WORKFLOW + ":web_dispatched(age=" + pagesAge + "m)");
-          }
+    try {
+      const rawPages = readPulseDataFile_(cfg, "last-pages-build.txt");
+      const pagesAge = parseUnixStampAgeMinutes_(rawPages, nowMs);
+      if (pagesAge === null || pagesAge >= WEB_STALE_MINUTES) {
+        const reason = shouldBackoff_(loadBriefRuns_(), BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
+        if (reason) {
+          actions.push(BRIEF_WORKFLOW + ":web_skip(" + reason + ",age=" + pagesAge + "m)");
         } else {
-          actions.push(BRIEF_WORKFLOW + ":web_fresh(" + pagesAge + "m)");
+          dispatchWorkflow_(cfg, BRIEF_WORKFLOW, {
+            expected_issue: "hourly",
+            send_feishu: "false",
+            skip_if_pushed_recently: "false",
+          });
+          actions.push(BRIEF_WORKFLOW + ":web_dispatched(age=" + pagesAge + "m)");
         }
-      } catch (err) {
-        errors.push(BRIEF_WORKFLOW + "(web_hourly): " + err.message);
+      } else {
+        actions.push(BRIEF_WORKFLOW + ":web_fresh(" + pagesAge + "m)");
       }
-    } else {
-      actions.push(BRIEF_WORKFLOW + ":web_overnight_sleep");
+    } catch (err) {
+      errors.push(BRIEF_WORKFLOW + "(web_hourly): " + err.message);
     }
   }
 
@@ -302,6 +305,7 @@ function checkAndDispatch() {
 
   const summary = cst.display + " | " + actions.join(", ") + (errors.length ? " | ERRORS: " + errors.join("; ") : "");
   Logger.log(summary);
+  if (errors.length) throw new Error("检查失败，请查看执行日志");
   return summary;
 }
 
@@ -315,7 +319,7 @@ function status() {
   const info = {
     cstNow: getCstParts_(nowMs).display,
     expectedSlot: resolveExpectedSlot_(nowMs),
-    webRefreshActive: isWebRefreshWindow_(nowMs),
+    webRefreshActive: true,
     marketUpdated: marketUpdated,
     marketAgeMin: parseMarketAgeMinutes_(marketUpdated, nowMs),
     lastPagesBuildAgeMin: parseUnixStampAgeMinutes_(rawPages, nowMs),
@@ -326,13 +330,17 @@ function status() {
 }
 
 function installTriggers() {
-  const existing = ScriptApp.getProjectTriggers();
-  for (let i = 0; i < existing.length; i++) {
-    if (existing[i].getHandlerFunction() === "checkAndDispatch") {
-      ScriptApp.deleteTrigger(existing[i]);
-    }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const old = ScriptApp.getProjectTriggers().filter(function (t) {
+      return t.getHandlerFunction() === "checkAndDispatch" &&
+             t.getEventType() === ScriptApp.EventType.CLOCK;
+    });
+    ScriptApp.newTrigger("checkAndDispatch").timeBased().everyMinutes(5).create();
+    old.forEach(function (t) { ScriptApp.deleteTrigger(t); });
+    Logger.log("已安装每 5 分钟巡检，全天检查网页与行情。");
+  } finally {
+    lock.releaseLock();
   }
-  ScriptApp.newTrigger("checkAndDispatch").timeBased().everyMinutes(15).create();
-  Logger.log("已安装每 15 分钟自愈触发器（行情 24/7 + 网页 07:20-23:30 每小时 + 飞书早晚报）。");
-  return checkAndDispatch();
 }

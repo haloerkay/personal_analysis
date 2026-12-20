@@ -5,8 +5,8 @@ from datetime import datetime
 from pathlib import Path
 from common import CST
 
-WEB_CRON = "31 2,5,9,15 * * *"
-WEB_TIMES = (631, 811, 1051, 1411)  # 10:31, 13:31, 17:31, 23:31
+WEB_CRON = "31 * * * *"
+WEB_AGE_SECONDS = 55 * 60
 PUSH_CRONS = {"23 23 * * *": 443, "17 0 * * *": 497, "37 2 * * *": 637,
               "53 11 * * *": 1193, "47 12 * * *": 1247, "27 14 * * *": 1347}
 
@@ -36,21 +36,19 @@ def pending_push(now, state, schedule=""):
 
 
 def pending_web(now, state):
-    now = now.astimezone(CST)
-    m = now.hour * 60 + now.minute
-    for t in reversed(WEB_TIMES):
-        if 0 <= m-t < 120:
-            due = now.replace(hour=t//60, minute=t%60, second=0, microsecond=0)
-            last = int(state.get("last-pages-build", "") or 0)
-            # Avoid rebuilding within 40 minutes of a fresh edition.
-            if last < due.timestamp() and now.timestamp()-last >= 2400:
-                return due.strftime("%Y-%m-%d-web-%H%M")
-            break
-    return ""
+    # Key recovery to the last successful build, even across midnight. A late
+    # queued request will see a new marker and cannot rebuild the same edition.
+    raw = str(state.get("last-pages-build", "")).strip()
+    last = int(raw) if raw.isdigit() and len(raw) <= 11 else 0
+    if now.timestamp() - last < WEB_AGE_SECONDS:
+        return ""
+    return f"since-web-{last}"
 
 
 def decide(now, state, cron="", expected="", dedup=False, send=False):
     """Return (skip, issue label for the site, deliver, reason)."""
+    if expected == "hourly":
+        return not pending_web(now, state), "", False, "external hourly check"
     if expected:
         due = pending_web(now, state) if "-web-" in expected else pending_push(now, state)
         if due != expected:

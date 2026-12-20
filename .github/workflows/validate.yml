@@ -29,6 +29,9 @@ jobs:
       - name: Validate actual cron expressions and delivery windows
         run: python scripts/test_slots.py
 
+      - name: Check Apps Script dispatch with mock responses
+        run: node scripts/test_gas.mjs
+
       - name: Check read-only position observer
         run: node workers/test.mjs
 

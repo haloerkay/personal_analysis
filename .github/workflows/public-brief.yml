@@ -24,7 +24,7 @@ on:
     - cron: '47 12 * * *'
     - cron: '27 14 * * *'
     # Web-only catch-up builds stay independent from Feishu delivery.
-    - cron: '31 2,5,9,15 * * *'
+    - cron: '31 * * * *'
 permissions:
   contents: read
 concurrency:
