@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21 03:41",
+  "updated": "2026-12-21 04:15",
   "items": [
     {
       "group": "us",
@@ -77,27 +77,27 @@
       "group": "crypto",
       "symbol": "BTC-USD",
       "label": "BTC",
-      "price": 46829.42,
-      "pct": -0.46,
-      "time": "12-21 03:41",
+      "price": 46871.62,
+      "pct": -0.37,
+      "time": "12-21 04:15",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "ETH-USD",
       "label": "ETH",
-      "price": 1551.72,
-      "pct": -0.74,
-      "time": "12-21 03:41",
+      "price": 1554.28,
+      "pct": -0.58,
+      "time": "12-21 04:15",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "SOL-USD",
       "label": "SOL",
-      "price": 60.32,
-      "pct": 0.06,
-      "time": "12-21 03:41",
+      "price": 60.5,
+      "pct": 0.36,
+      "time": "12-21 04:15",
       "source": "Yahoo Finance"
     },
     {
@@ -225,10 +225,10 @@
     "source": "Alternative.me"
   },
   "liquidity": {
-    "stablecoin_total_b": 281.05,
-    "usdt_b": 170.0,
+    "stablecoin_total_b": 281.06,
+    "usdt_b": 170.01,
     "usdc_b": 69.26,
-    "eth_tvl_b": 32.95,
+    "eth_tvl_b": 32.96,
     "sol_tvl_b": 4.09,
     "flows": [
       {
@@ -247,18 +247,18 @@
     "okx_funding": [
       {
         "symbol": "BTC",
-        "funding_pct": 0.0039,
+        "funding_pct": 0.0037,
         "oi_usd_b": 1.44
       },
       {
         "symbol": "ETH",
-        "funding_pct": 0.0013,
+        "funding_pct": 0.0012,
         "oi_usd_b": 1.08
       },
       {
         "symbol": "SOL",
         "funding_pct": -0.0001,
-        "oi_usd_b": 0.16
+        "oi_usd_b": 0.17
       }
     ]
   },
