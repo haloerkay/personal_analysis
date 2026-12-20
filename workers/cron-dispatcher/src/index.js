@@ -2,8 +2,14 @@
  * Self-healing Cloudflare Workers Cron Watchdog for haloerkay/personal_analysis.
  *
  * Uses a SINGLE Cron Trigger (`5,20,35,50 * * * *`) — well within Cloudflare Free limits —
- * to bypass GitHub Actions' best-effort `on.schedule` delays/drops and automatically catch up
- * any missed hourly market snapshot or morning/evening Feishu brief push.
+ * to bypass GitHub Actions' best-effort `on.schedule` delays/drops:
+ *   1) Market snapshot (`market-hourly.yml`): 24/7 whenever `market.json` is >= 50 min old (0 AI tokens)
+ *   2) Morning / Evening brief + Feishu (`public-brief.yml`, send_feishu=true):
+ *        07:20 - 11:29 CST -> YYYY-MM-DD-am
+ *        19:50 - 23:29 CST -> YYYY-MM-DD-pm
+ *      Mirrors scripts/slots.py's pre-dawn misfire check (sent.hour < 7 for -am slot).
+ *   3) Hourly web-only refresh (`public-brief.yml`, send_feishu=false):
+ *        07:20 - 23:30 CST whenever `last-pages-build.txt` is >= 55 min old (never touches Feishu)
  *
  * Required Worker Secrets (NEVER commit plaintext tokens or webhooks):
  *   - GH_DISPATCH_TOKEN: Fine-grained PAT scoped ONLY to target repo with Actions: Read and write
@@ -20,8 +26,9 @@ const MARKET_WORKFLOW = "market-hourly.yml";
 const BRIEF_WORKFLOW = "public-brief.yml";
 const MARKET_STALE_MINUTES = 50;
 const MARKET_ALERT_MINUTES = 180;
+const WEB_STALE_MINUTES = 55;
 const MARKET_RETRY_BACKOFF_MINUTES = 15;
-const BRIEF_RETRY_BACKOFF_MINUTES = 30;
+const BRIEF_RETRY_BACKOFF_MINUTES = 25;
 const CST_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export function getCstParts(nowMs = Date.now()) {
@@ -41,9 +48,9 @@ export function getCstParts(nowMs = Date.now()) {
 }
 
 /**
- * Catch-up windows (Asia/Shanghai):
- *   - Morning brief: 07:20 - 11:29 CST  -> slot YYYY-MM-DD-am
- *   - Evening brief: 19:50 - 23:29 CST  -> slot YYYY-MM-DD-pm
+ * Brief + Feishu delivery windows (Asia/Shanghai):
+ *   - Morning brief: 07:20 - 11:29 CST -> slot YYYY-MM-DD-am
+ *   - Evening brief: 19:50 - 23:29 CST -> slot YYYY-MM-DD-pm
  */
 export function resolveExpectedBriefSlot(nowMs = Date.now()) {
   const cst = getCstParts(nowMs);
@@ -54,6 +61,28 @@ export function resolveExpectedBriefSlot(nowMs = Date.now()) {
     return `${cst.date}-pm`;
   }
   return null;
+}
+
+/**
+ * Hourly web-only refresh active window (Asia/Shanghai): 07:20 - 23:30 CST inclusive.
+ */
+export function isWebRefreshWindow(nowMs = Date.now()) {
+  const cst = getCstParts(nowMs);
+  return cst.totalMinutes >= 7 * 60 + 20 && cst.totalMinutes <= 23 * 60 + 30;
+}
+
+/**
+ * Mirror scripts/slots.py: treat a pre-dawn (hour < 7 CST) push claiming today's -am slot as undelivered.
+ */
+export function isBriefSlotDelivered(expectedSlot, lastSlotRaw, lastPushRaw) {
+  const lastSlot = (lastSlotRaw || "").trim();
+  if (!expectedSlot || lastSlot !== expectedSlot) return false;
+  const stamp = (lastPushRaw || "").trim();
+  if (expectedSlot.endsWith("-am") && /^\d{1,11}$/.test(stamp)) {
+    const sentParts = getCstParts(Number(stamp) * 1000);
+    if (sentParts.hour < 7) return false;
+  }
+  return true;
 }
 
 export function parseMarketAgeMinutes(updatedStr, nowMs = Date.now()) {
@@ -69,11 +98,19 @@ export function parseMarketAgeMinutes(updatedStr, nowMs = Date.now()) {
   return Math.max(0, Math.floor((nowMs - ms) / 60000));
 }
 
+export function parseUnixStampAgeMinutes(rawStamp, nowMs = Date.now()) {
+  const trimmed = (rawStamp || "").trim();
+  if (!/^\d{1,12}$/.test(trimmed)) return null;
+  const ms = Number(trimmed) * 1000;
+  if (!Number.isFinite(ms)) return null;
+  return Math.max(0, Math.floor((nowMs - ms) / 60000));
+}
+
 function ghHeaders(token, accept = "application/vnd.github+json") {
   const headers = {
     Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "personal-analysis-cron-watchdog/2.0",
+    "User-Agent": "personal-analysis-cron-watchdog/2.1",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
@@ -199,7 +236,7 @@ export async function runWatchdog(env, options = {}) {
   const actions = [];
   const errors = [];
 
-  // 1) Hourly market snapshot watchdog (triggers once stale >= 50m, auto-retries if missed)
+  // 1) Hourly market snapshot watchdog (24/7, 0 AI tokens, does not redeploy Pages)
   try {
     const rawMarket = await readPulseDataFile(repo, "market.json", token, fetchImpl);
     let marketAge = null;
@@ -220,15 +257,12 @@ export async function runWatchdog(env, options = {}) {
         await dispatchWorkflow(env, { workflow: MARKET_WORKFLOW }, fetchImpl);
         actions.push({ workflow: MARKET_WORKFLOW, dispatched: true, marketAge });
       }
-      if (marketAge !== null && marketAge >= MARKET_ALERT_MINUTES) {
-        const cst = getCstParts(nowMs);
-        if (cst.minute < 15) {
-          await sendFeishuAlert(
-            env,
-            `行情快照已滞后约 ${Math.round(marketAge / 60)} 小时，已尝试自动补跑 ${MARKET_WORKFLOW}。请检查 GitHub Actions 状态。`,
-            fetchImpl
-          ).catch(() => {});
-        }
+      if (marketAge !== null && marketAge >= MARKET_ALERT_MINUTES && getCstParts(nowMs).minute < 15) {
+        await sendFeishuAlert(
+          env,
+          `行情快照已滞后约 ${Math.round(marketAge / 60)} 小时，已尝试自动补跑 ${MARKET_WORKFLOW}。请检查 GitHub Actions 状态。`,
+          fetchImpl
+        ).catch(() => {});
       }
     } else {
       actions.push({ workflow: MARKET_WORKFLOW, dispatched: false, reason: "fresh", marketAge });
@@ -237,19 +271,31 @@ export async function runWatchdog(env, options = {}) {
     errors.push(`${MARKET_WORKFLOW}: ${err.message}`);
   }
 
-  // 2) Morning / Evening brief + Feishu slot watchdog (07:20-11:29 & 19:50-23:29 CST)
+  // 2) Morning / Evening brief + Feishu slot watchdog (highest priority inside brief windows)
+  let briefHandled = false;
+  let cachedBriefRuns = null;
+  const loadBriefRuns = async () => {
+    if (cachedBriefRuns === null) {
+      cachedBriefRuns = await getRecentRuns(repo, BRIEF_WORKFLOW, token, fetchImpl);
+    }
+    return cachedBriefRuns;
+  };
+
   const expectedSlot = resolveExpectedBriefSlot(nowMs);
   if (expectedSlot) {
     try {
       const rawSlot = await readPulseDataFile(repo, "last-feishu-slot.txt", token, fetchImpl);
-      const lastSlot = (rawSlot || "").trim();
-      if (lastSlot === expectedSlot) {
-        actions.push({ workflow: BRIEF_WORKFLOW, dispatched: false, reason: `slot_done:${expectedSlot}` });
+      const rawPush = expectedSlot.endsWith("-am")
+        ? await readPulseDataFile(repo, "last-feishu-push.txt", token, fetchImpl)
+        : null;
+      if (isBriefSlotDelivered(expectedSlot, rawSlot, rawPush)) {
+        actions.push({ workflow: BRIEF_WORKFLOW, mode: "feishu", dispatched: false, reason: `slot_done:${expectedSlot}` });
       } else {
-        const runs = await getRecentRuns(repo, BRIEF_WORKFLOW, token, fetchImpl);
+        const runs = await loadBriefRuns();
         const guard = shouldBackoffFromRuns(runs, BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
+        briefHandled = true;
         if (guard.skip) {
-          actions.push({ workflow: BRIEF_WORKFLOW, dispatched: false, reason: guard.reason, expectedSlot });
+          actions.push({ workflow: BRIEF_WORKFLOW, mode: "feishu", dispatched: false, reason: guard.reason, expectedSlot });
         } else {
           await dispatchWorkflow(
             env,
@@ -262,14 +308,51 @@ export async function runWatchdog(env, options = {}) {
             },
             fetchImpl
           );
-          actions.push({ workflow: BRIEF_WORKFLOW, dispatched: true, expectedSlot });
+          actions.push({ workflow: BRIEF_WORKFLOW, mode: "feishu", dispatched: true, expectedSlot });
         }
       }
     } catch (err) {
-      errors.push(`${BRIEF_WORKFLOW}: ${err.message}`);
+      errors.push(`${BRIEF_WORKFLOW}(feishu): ${err.message}`);
+      briefHandled = true;
     }
   } else {
-    actions.push({ workflow: BRIEF_WORKFLOW, dispatched: false, reason: "outside_window" });
+    actions.push({ workflow: BRIEF_WORKFLOW, mode: "feishu", dispatched: false, reason: "outside_window" });
+  }
+
+  // 3) Hourly web-only refresh (07:20 - 23:30 CST, never sends Feishu or modifies push markers)
+  if (!briefHandled) {
+    if (isWebRefreshWindow(nowMs)) {
+      try {
+        const rawPages = await readPulseDataFile(repo, "last-pages-build.txt", token, fetchImpl);
+        const pagesAge = parseUnixStampAgeMinutes(rawPages, nowMs);
+        if (pagesAge === null || pagesAge >= WEB_STALE_MINUTES) {
+          const runs = await loadBriefRuns();
+          const guard = shouldBackoffFromRuns(runs, BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
+          if (guard.skip) {
+            actions.push({ workflow: BRIEF_WORKFLOW, mode: "web_hourly", dispatched: false, reason: guard.reason, pagesAge });
+          } else {
+            await dispatchWorkflow(
+              env,
+              {
+                workflow: BRIEF_WORKFLOW,
+                inputs: {
+                  send_feishu: "false",
+                  skip_if_pushed_recently: "false",
+                },
+              },
+              fetchImpl
+            );
+            actions.push({ workflow: BRIEF_WORKFLOW, mode: "web_hourly", dispatched: true, pagesAge });
+          }
+        } else {
+          actions.push({ workflow: BRIEF_WORKFLOW, mode: "web_hourly", dispatched: false, reason: "fresh", pagesAge });
+        }
+      } catch (err) {
+        errors.push(`${BRIEF_WORKFLOW}(web_hourly): ${err.message}`);
+      }
+    } else {
+      actions.push({ workflow: BRIEF_WORKFLOW, mode: "web_hourly", dispatched: false, reason: "overnight_sleep" });
+    }
   }
 
   if (errors.length) {
@@ -297,7 +380,8 @@ export default {
         repo: env.GITHUB_REPO || null,
         cstNow: getCstParts().display,
         expectedSlot: resolveExpectedBriefSlot(),
-        note: "Self-healing cron watchdog only; no secrets exposed.",
+        webRefreshActive: isWebRefreshWindow(),
+        note: "Self-healing cron watchdog (market 24/7, web hourly 07:20-23:30 CST, Feishu AM/PM only).",
       });
     }
     return new Response("Not Found", { status: 404 });

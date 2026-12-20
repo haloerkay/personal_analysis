@@ -1,6 +1,14 @@
 /**
  * Google Apps Script 自愈定时监控器（无需服务器、无需新注册账号，直接用现有 Google 账号免费运行）。
  *
+ * 调度策略（每 15 分钟巡检一次）：
+ *   1) 行情与链上快照（market-hourly.yml）：全天 24/7，超过 50 分钟未更新自动补跑（0 AI Token，不重部署网页）
+ *   2) 早报 / 晚报 + 飞书推送（public-brief.yml，send_feishu=true）：
+ *        北京时间 07:20–11:29 -> YYYY-MM-DD-am（含凌晨误标防御，与 scripts/slots.py 一致）
+ *        北京时间 19:50–23:29 -> YYYY-MM-DD-pm
+ *   3) 网页每小时更新（public-brief.yml，send_feishu=false）：
+ *        北京时间 07:20–23:30，若 last-pages-build.txt 超过 55 分钟未更新则自动刷新网页（绝不发飞书、不改推送锁）
+ *
  * 安装步骤（约 3 分钟）：
  * 1. 打开 https://script.google.com/ -> 新建项目（命名：pulse-cron-watchdog）
  * 2. 完整粘贴本文件内容并保存
@@ -17,8 +25,9 @@ const MARKET_WORKFLOW = "market-hourly.yml";
 const BRIEF_WORKFLOW = "public-brief.yml";
 const MARKET_STALE_MINUTES = 50;
 const MARKET_ALERT_MINUTES = 180;
+const WEB_STALE_MINUTES = 55;
 const MARKET_RETRY_BACKOFF_MINUTES = 15;
-const BRIEF_RETRY_BACKOFF_MINUTES = 30;
+const BRIEF_RETRY_BACKOFF_MINUTES = 25;
 const CST_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 function getConfig_() {
@@ -58,6 +67,22 @@ function resolveExpectedSlot_(nowMs) {
   return null;
 }
 
+function isWebRefreshWindow_(nowMs) {
+  const cst = getCstParts_(nowMs);
+  return cst.totalMinutes >= 7 * 60 + 20 && cst.totalMinutes <= 23 * 60 + 30;
+}
+
+function isBriefSlotDelivered_(expectedSlot, lastSlotRaw, lastPushRaw) {
+  const lastSlot = (lastSlotRaw || "").trim();
+  if (!expectedSlot || lastSlot !== expectedSlot) return false;
+  const stamp = (lastPushRaw || "").trim();
+  if (expectedSlot.endsWith("-am") && /^\d{1,11}$/.test(stamp)) {
+    const sentParts = getCstParts_(Number(stamp) * 1000);
+    if (sentParts.hour < 7) return false;
+  }
+  return true;
+}
+
 function parseMarketAgeMinutes_(updatedStr, nowMs) {
   if (!updatedStr || typeof updatedStr !== "string") return null;
   const trimmed = updatedStr.trim();
@@ -69,11 +94,19 @@ function parseMarketAgeMinutes_(updatedStr, nowMs) {
   return Math.max(0, Math.floor((nowMs - ms) / 60000));
 }
 
+function parseUnixStampAgeMinutes_(rawStamp, nowMs) {
+  const trimmed = (rawStamp || "").trim();
+  if (!/^\d{1,12}$/.test(trimmed)) return null;
+  const ms = Number(trimmed) * 1000;
+  if (!isFinite(ms)) return null;
+  return Math.max(0, Math.floor((nowMs - ms) / 60000));
+}
+
 function ghHeaders_(token, accept) {
   const headers = {
     Accept: accept || "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "personal-analysis-gas-watchdog/1.0",
+    "User-Agent": "personal-analysis-gas-watchdog/1.1",
   };
   if (token) headers.Authorization = "Bearer " + token;
   return headers;
@@ -168,6 +201,7 @@ function checkAndDispatch() {
   const actions = [];
   const errors = [];
 
+  // 1) 行情快照（24/7，超过 50 分钟自动补跑）
   try {
     const rawMarket = readPulseDataFile_(cfg, "market.json");
     let marketAge = null;
@@ -193,29 +227,70 @@ function checkAndDispatch() {
     errors.push(MARKET_WORKFLOW + ": " + err.message);
   }
 
+  // 2) 早晚报 + 飞书推送（优先）
+  let briefHandled = false;
+  let cachedBriefRuns = null;
+  function loadBriefRuns_() {
+    if (cachedBriefRuns === null) {
+      cachedBriefRuns = getRecentRuns_(cfg, BRIEF_WORKFLOW);
+    }
+    return cachedBriefRuns;
+  }
+
   const slot = resolveExpectedSlot_(nowMs);
   if (slot) {
     try {
-      const lastSlot = (readPulseDataFile_(cfg, "last-feishu-slot.txt") || "").trim();
-      if (lastSlot === slot) {
+      const rawSlot = readPulseDataFile_(cfg, "last-feishu-slot.txt");
+      const rawPush = slot.endsWith("-am") ? readPulseDataFile_(cfg, "last-feishu-push.txt") : null;
+      if (isBriefSlotDelivered_(slot, rawSlot, rawPush)) {
         actions.push(BRIEF_WORKFLOW + ":slot_done(" + slot + ")");
       } else {
-        const reason = shouldBackoff_(getRecentRuns_(cfg, BRIEF_WORKFLOW), BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
+        briefHandled = true;
+        const reason = shouldBackoff_(loadBriefRuns_(), BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
         if (reason) {
-          actions.push(BRIEF_WORKFLOW + ":skip(" + reason + ")");
+          actions.push(BRIEF_WORKFLOW + ":feishu_skip(" + reason + ")");
         } else {
           dispatchWorkflow_(cfg, BRIEF_WORKFLOW, {
             send_feishu: "true",
             skip_if_pushed_recently: "true",
           });
-          actions.push(BRIEF_WORKFLOW + ":dispatched(" + slot + ")");
+          actions.push(BRIEF_WORKFLOW + ":feishu_dispatched(" + slot + ")");
         }
       }
     } catch (err) {
-      errors.push(BRIEF_WORKFLOW + ": " + err.message);
+      errors.push(BRIEF_WORKFLOW + "(feishu): " + err.message);
+      briefHandled = true;
     }
   } else {
-    actions.push(BRIEF_WORKFLOW + ":outside_window");
+    actions.push(BRIEF_WORKFLOW + ":feishu_outside_window");
+  }
+
+  // 3) 网页每小时更新（仅北京时间 07:20–23:30，绝不推送飞书）
+  if (!briefHandled) {
+    if (isWebRefreshWindow_(nowMs)) {
+      try {
+        const rawPages = readPulseDataFile_(cfg, "last-pages-build.txt");
+        const pagesAge = parseUnixStampAgeMinutes_(rawPages, nowMs);
+        if (pagesAge === null || pagesAge >= WEB_STALE_MINUTES) {
+          const reason = shouldBackoff_(loadBriefRuns_(), BRIEF_RETRY_BACKOFF_MINUTES, nowMs);
+          if (reason) {
+            actions.push(BRIEF_WORKFLOW + ":web_skip(" + reason + ",age=" + pagesAge + "m)");
+          } else {
+            dispatchWorkflow_(cfg, BRIEF_WORKFLOW, {
+              send_feishu: "false",
+              skip_if_pushed_recently: "false",
+            });
+            actions.push(BRIEF_WORKFLOW + ":web_dispatched(age=" + pagesAge + "m)");
+          }
+        } else {
+          actions.push(BRIEF_WORKFLOW + ":web_fresh(" + pagesAge + "m)");
+        }
+      } catch (err) {
+        errors.push(BRIEF_WORKFLOW + "(web_hourly): " + err.message);
+      }
+    } else {
+      actions.push(BRIEF_WORKFLOW + ":web_overnight_sleep");
+    }
   }
 
   if (errors.length > 0) {
@@ -236,11 +311,14 @@ function status() {
   const rawMarket = readPulseDataFile_(cfg, "market.json");
   const marketUpdated = rawMarket ? JSON.parse(rawMarket).updated : "missing";
   const lastSlot = (readPulseDataFile_(cfg, "last-feishu-slot.txt") || "").trim() || "none";
+  const rawPages = readPulseDataFile_(cfg, "last-pages-build.txt");
   const info = {
     cstNow: getCstParts_(nowMs).display,
     expectedSlot: resolveExpectedSlot_(nowMs),
+    webRefreshActive: isWebRefreshWindow_(nowMs),
     marketUpdated: marketUpdated,
     marketAgeMin: parseMarketAgeMinutes_(marketUpdated, nowMs),
+    lastPagesBuildAgeMin: parseUnixStampAgeMinutes_(rawPages, nowMs),
     lastFeishuSlot: lastSlot,
   };
   Logger.log(JSON.stringify(info, null, 2));
@@ -255,6 +333,6 @@ function installTriggers() {
     }
   }
   ScriptApp.newTrigger("checkAndDispatch").timeBased().everyMinutes(15).create();
-  Logger.log("已安装每 15 分钟自愈触发器（checkAndDispatch）。");
+  Logger.log("已安装每 15 分钟自愈触发器（行情 24/7 + 网页 07:20-23:30 每小时 + 飞书早晚报）。");
   return checkAndDispatch();
 }
