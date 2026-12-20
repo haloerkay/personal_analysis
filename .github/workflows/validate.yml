@@ -26,6 +26,9 @@ jobs:
       - name: Run offline acceptance test
         run: python scripts/test_acceptance.py
 
+      - name: Validate actual cron expressions and delivery windows
+        run: python scripts/test_slots.py
+
       - name: Check read-only position observer
         run: node workers/test.mjs
 

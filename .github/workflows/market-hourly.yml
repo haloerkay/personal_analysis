@@ -1,4 +1,4 @@
-name: Hourly market snapshot
+name: Market snapshot and brief watchdog
 
 on:
   workflow_dispatch:
@@ -15,6 +15,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  watchdog:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: pulse-data
+          path: state
+          persist-credentials: false
+      - name: Check actual publication and delivery times
+        id: check
+        env:
+          STATE_DIR: state
+          PLAN_MODE: watch
+        run: python3 scripts/slots.py
+      - name: Recover a missed issue (manual checks are read-only)
+        if: github.event_name == 'schedule' && steps.check.outputs.due != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ steps.check.outputs.due }}
+          SEND: ${{ steps.check.outputs.send }}
+        run: |
+          set -euo pipefail
+          active=$(gh run list --workflow public-brief.yml --limit 10 --json status --jq '[.[] | select(.status!="completed")] | length')
+          if [ "$active" != 0 ]; then
+            echo "Brief already running, defer check."
+            exit 0
+          fi
+          gh workflow run public-brief.yml --ref main -f expected_issue="$EXPECTED" -f send_feishu="$SEND" -f skip_if_pushed_recently=true
   market:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
