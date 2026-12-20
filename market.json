@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-20 15:41",
+  "updated": "2026-12-20 15:44",
   "items": [
     {
       "group": "us",
@@ -77,27 +77,27 @@
       "group": "crypto",
       "symbol": "BTC-USD",
       "label": "BTC",
-      "price": 46510.1,
-      "pct": -1.14,
-      "time": "12-20 15:41",
+      "price": 46490.61,
+      "pct": -1.18,
+      "time": "12-20 15:44",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "ETH-USD",
       "label": "ETH",
-      "price": 1548.27,
-      "pct": -0.97,
-      "time": "12-20 15:41",
+      "price": 1547.54,
+      "pct": -1.01,
+      "time": "12-20 15:44",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "SOL-USD",
       "label": "SOL",
-      "price": 59.69,
-      "pct": -0.98,
-      "time": "12-20 15:41",
+      "price": 59.61,
+      "pct": -1.11,
+      "time": "12-20 15:44",
       "source": "Yahoo Finance"
     },
     {
