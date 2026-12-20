@@ -19,7 +19,8 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+import urllib.request
+from urllib.parse import quote, urlsplit
 
 from analyze_public import (
     has_chinese,
@@ -38,7 +39,7 @@ CONFIG = load_json(ROOT / "config/sources.json")
 
 BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 CN_SOURCE_IDS = {"infoq_cn", "panews", "qbit", "wscn_articles", "wscn_lives", "chinanews_finance"}
-OFFICIAL_IDS = {"sol_status", "gh_changelog", "fed_policy", "bea_news", "openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth"}
+OFFICIAL_IDS = {"sol_status", "gh_changelog", "fed_policy", "bea_news", "openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth", "openai_math", "anthropic_rattle", "gh_lab_repos"}
 
 TOPICS = ["AI 科技", "芯片与美股", "加密市场", "宏观经济"]
 
@@ -56,7 +57,8 @@ CRYPTO = re.compile(
 )
 AI = re.compile(
     r"GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|\bAgent\b|DeepSeek|MiniMax|Qwen|\bMuse\b|"
-    r"Llama|Mistral|LLM|AI model|AI 模型|大模型|开源模型|人工智能|机器学习|AI 编程|智能体|推理模型|语言模型|多模态|算力|强化学习|RLHF|Agentic",
+    r"Llama|Mistral|LLM|AI model|AI 模型|大模型|开源模型|人工智能|机器学习|AI 编程|智能体|推理模型|语言模型|多模态|算力|强化学习|RLHF|Agentic|"
+    r"\bRattle\b|formal verification|形式化验证|programming language|编程语言|conjecture|theorem|猜想|定理",
     re.I,
 )
 MACRO = re.compile(
@@ -140,7 +142,9 @@ EXTERNAL_RELEVANT = re.compile(
     r"AI\b|LLM|GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|DeepSeek|MiniMax|Qwen|Llama|Mistral|Agent|"
     r"NVIDIA|NVDA|Micron|\bMU\b|AMD\b|TSMC|ASML|GPU|HBM|DRAM|semiconductor|chip|cuda|TPU|Etched|inference|model|"
     r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC)\b|crypto|blockchain|stablecoin|defi|quantum|"
-    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|SOXL",
+    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|SOXL|"
+    r"conjecture|theorem|millennium problem|birch and swinnerton|swinnerton-dyer|\bbsd\b|elliptic curve|"
+    r"lean\s*4|formal verification|formal proof|compiler|programming language|\brattle\b|alphaxiv",
     re.I,
 )
 
@@ -173,7 +177,7 @@ TICKER_PATTERNS.extend(EXTRA_PATTERNS)
 
 def extract_tags(sid: str, title: str) -> list[int]:
     """Return ordered list of matching category indices (0=AI, 1=Chips/US, 2=Crypto, 3=Macro)."""
-    if sid in {"codex_releases","claude_releases","cursor_updates","github_ai","arxiv_ai","ms_research","meituan_tech","ruanyf_weekly","hello_github"}:
+    if sid in {"codex_releases","claude_releases","cursor_updates","github_ai","arxiv_ai","ms_research","meituan_tech","ruanyf_weekly","hello_github","openai_math","anthropic_rattle","gh_lab_repos"}:
         return [0]
     if sid in {"bea_news", "fed_policy"}:
         return [3] if re.search("GDP|Gross Domestic|Personal Income|Trade in Goods|FOMC|monetary policy|interest rate", title, re.I) else []
@@ -366,12 +370,30 @@ def _fetch_wscn(src: dict, now: datetime) -> list[dict]:
     return rows
 
 
+def _fetch_gh_repos(src: dict, now: datetime) -> list[dict]:
+    since = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+    query = quote(f"org:openai org:anthropics created:>={since}")
+    url = f"{src['url']}?q={query}&sort=stars&per_page=10"
+    headers = {"User-Agent": BROWSER_UA, "Accept": "application/vnd.github+json"}
+    gh_tok = os.getenv("GH_TOKEN", "").strip()
+    if gh_tok:
+        headers["Authorization"] = f"Bearer {gh_tok}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=16) as resp:
+        raw = resp.read()
+    return collect_discovery(src, raw, now)
+
+
 def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
     sid = src["id"]
     name = src["name"]
     fmt = src.get("format", "rss")
     result = {"name": name, "id": sid, "status": "ok", "count": 0}
     try:
+        if fmt == "hn_fallback":
+            return result, []
+        if fmt == "gh_repos":
+            return result, _fetch_gh_repos(src, now)
         if fmt == "sec_json":
             return result, _fetch_sec_json(src, now)
         if fmt in ("wscn_articles", "wscn_lives"):
@@ -397,7 +419,7 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
         result["status"] = "failed"
         return result, []
 
-    kind = "研究" if sid=="arxiv_ai" else "官方" if sid in {"codex_releases","claude_releases","cursor_updates","github_ai"} else _source_kind(src)
+    kind = "研究" if sid=="arxiv_ai" else "官方" if sid in {"codex_releases","claude_releases","cursor_updates","github_ai","openai_math","anthropic_rattle","gh_lab_repos"} else _source_kind(src)
     rows = []
     for item in items:
         orig_title = item.title.strip()
@@ -405,6 +427,11 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
             if re.search(r"alpha|nightly|prerelease|beta",orig_title,re.I):
                 continue
             orig_title = name+" · "+orig_title
+        elif sid in ("openai_math", "anthropic_rattle"):
+            if re.match(r"^Merge pull request\b", orig_title, re.I):
+                continue
+            repo_label = "openai/math" if sid == "openai_math" else "anthropics/rattle"
+            orig_title = f"{repo_label} · {orig_title}"
         if NOISE.search(orig_title) or re.search(r"杀疯了|听声就能修|favorite Installer|settlement from a|Lake Ontario|钱包私钥|助记词",orig_title,re.I):
             continue
         tags = extract_tags(sid, orig_title)
@@ -475,11 +502,27 @@ def _zh_bigrams(title: str) -> set[str]:
     return {zh_only[i : i + 2] for i in range(len(zh_only) - 1)} if len(zh_only) >= 4 else set()
 
 
-def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
-    """Deduplicate identical URLs/titles and merge bilingual cross-source coverage of the same event."""
+def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None) -> list[dict]:
+    """Deduplicate identical URLs/titles and merge bilingual cross-source coverage of the same event.
+
+    Unmatched `lead_fallback` (Techmeme) items can keep at most 1 item strictly within the latest 24h.
+    """
+    priority_tiers = (
+        (3, re.compile(r"\b(OpenAI|Anthropic|Claude|Gemini|DeepMind|DeepSeek|Nvidia|NVDA|Micron|AMD|TSMC|ASML|BTC|ETH|SOL|Bitcoin|Ethereum|Solana)\b", re.I)),
+        (2, re.compile(r"\b(Rattle|conjecture|BSD|theorem|programming language|formal verification|Lean\s*4|compiler)\b", re.I)),
+        (1, re.compile(r"\b(release[sd]?|launch(?:es|ed)?|open[- ]source[sd]?|earnings|guidance|FOMC|ETF)\b", re.I)),
+    )
+    def _fallback_score(title: str) -> int:
+        return sum(w for w, pat in priority_tiers if pat.search(title))
     ordered = sorted(
         candidates,
-        key=lambda r: (not r.get("lead_only"), KIND_PRIORITY.get(r["kind"], 0), r["time"]),
+        key=lambda r: (
+            not (r.get("lead_only") or r.get("lead_fallback")),
+            not r.get("lead_fallback"),
+            _fallback_score(r["orig_title"]) if r.get("lead_fallback") else 0,
+            KIND_PRIORITY.get(r["kind"], 0),
+            r["time"],
+        ),
         reverse=True,
     )
     kept: list[dict] = []
@@ -487,6 +530,8 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
     seen_norm_titles: set[str] = set()
     sig_index: dict[str, dict] = {}
     counts: Counter[str] = Counter()
+    fallback_counts: Counter[str] = Counter()
+    ref_now = now or datetime.now(CST)
 
     for row in ordered:
         norm_title = re.sub(r"\W+", "", row["orig_title"].casefold())
@@ -538,7 +583,14 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
             seen_norm_titles.add(norm_title)
             continue
 
-        if row.get("lead_only") or counts[row["source"]] >= row["max_items"]:
+        if row.get("lead_only"):
+            continue
+        if row.get("lead_fallback"):
+            age_sec = (ref_now - row_ts).total_seconds()
+            if age_sec > 24 * 3600 or fallback_counts[row["source"]] >= 1:
+                continue
+            fallback_counts[row["source"]] += 1
+        elif counts[row["source"]] >= row["max_items"]:
             continue
 
         counts[row["source"]] += 1
@@ -779,10 +831,84 @@ def attach_hot_scores(
                 "matched": bool(sig["matched"]),
             }
         )
-        if len(external_hot) >= 10:
+        if len(external_hot) >= 24:
             break
 
     return hot_ids, external_hot
+
+
+def build_hn_fallback_rows(
+    existing_rows: list[dict],
+    hn_signals: list[dict],
+    limit: int = 2,
+    min_points: int = 200,
+    max_age_hours: float = 48.0,
+) -> list[dict]:
+    """Promote up to `limit` high-signal unmatched HN threads as aggregator clues (never picks)."""
+    existing_urls = {normalize_url(r["url"]) for r in existing_rows}
+    existing_tokens = [_title_tokens(r.get("orig_title") or r["title"]) for r in existing_rows]
+    cands = []
+    for sig in hn_signals:
+        if sig.get("matched") or sig.get("points", 0) < min_points or sig.get("age_hours", 999) > max_age_hours:
+            continue
+        title = sig["title"]
+        if not EXTERNAL_RELEVANT.search(title) or NOISE.search(title):
+            continue
+        # Skip meta/rant posts like Ask HN or Twitter rants so fallback captures concrete releases/research.
+        if re.match(r"^(Ask|Tell)\s+HN\b", title, re.I) or "twitter.com/" in sig["url"] or "x.com/" in sig["url"]:
+            continue
+        if sig["article_url"] and sig["article_url"] in existing_urls:
+            continue
+        toks = sig["tokens"]
+        if len(toks) >= 3 and any(len(kt) >= 3 and len(toks & kt) / len(toks | kt) >= 0.45 for kt in existing_tokens):
+            continue
+        cands.append(((sig["points"] + 2 * sig["comments"]) / (1.0 + sig.get("age_hours", 0.0) / 12.0), sig))
+    cands.sort(key=lambda p: (p[0], p[1]["time"]), reverse=True)
+    out = []
+    for _, sig in cands[:limit]:
+        tags = extract_tags("hn_top", sig["title"]) or [0]
+        ts = _parse_iso_to_cst(sig["time"], datetime.now(CST))
+        out.append(
+            {
+                "id": sha256_text(sig["url"])[:16],
+                "title": sig["title"][:190],
+                "orig_title": sig["title"][:220],
+                "url": sig["url"],
+                "source": "hn_top",
+                "source_name": "Hacker News 高赞线索",
+                "time": ts.isoformat(),
+                "category": tags[0],
+                "tags": tags,
+                "tickers": extract_tickers(sig["title"], "hn_top"),
+                "kind": "聚合",
+                "summary": f"HN 讨论 {sig['points']} 赞 · {sig['comments']} 评；聚合线索，请核对原文或官方发布。",
+                "raw_summary": f"Hacker News {sig['points']} points, {sig['comments']} comments. {sig['title']}",
+                "revision": sha256_text(sig["title"]),
+                "translated": False,
+                "analysis": None,
+                "also_reported_by": [],
+                "max_items": limit,
+                "hot": {
+                    "score": round(min(100.0, math.log10(max(1.0, sig["points"] + 2 * sig["comments"])) * 16.0 + 18.0), 1),
+                    "score_24h": round(min(100.0, math.log10(max(1.0, sig["points"] + 2 * sig["comments"])) * 16.0 + 18.0), 1),
+                    "score_7d": round(min(100.0, math.log10(max(1.0, sig["points"] + 2 * sig["comments"])) * 16.0 + 14.0), 1),
+                    "sources_count": 1,
+                    "has_signal": True,
+                    "reasons": [f"HN {sig['points']} 赞 · {sig['comments']} 评", "高赞聚合兜底"],
+                    "hn_points": sig["points"],
+                    "hn_comments": sig["comments"],
+                    "hn_url": sig["comments_url"],
+                },
+            }
+        )
+        sig["matched"] = True
+    return out
+
+
+def select_external_hot_top(external_hot: list[dict], limit: int = 12) -> list[dict]:
+    """Filter for Chinese-translated titles FIRST, then cap at `limit` so #11+ backfill cleanly."""
+    translated_only = [x for x in external_hot if has_chinese(x.get("title_zh") or x["title"])]
+    return translated_only[:limit]
 
 
 def build_hot_topics(rows: list[dict]) -> list[dict]:
@@ -939,13 +1065,25 @@ def main() -> None:
             if mode == "lead":
                 for row in batch:
                     row["lead_only"] = True
+            elif mode == "lead_fallback":
+                for row in batch:
+                    row["lead_fallback"] = True
+            elif mode == "signal_fallback":
+                continue
             if mode == "weekly":
                 batch = batch[:1]
             candidates.extend(batch)
 
-    rows = cluster_duplicate_events(candidates)
+    rows = cluster_duplicate_events(candidates, now)
     if not rows:
         raise SystemExit("No usable news. Keeping last deployment.")
+
+    hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
+    # Attach initial hot signals before promoting unmatched high-engagement HN clues.
+    hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
+    hn_clues = build_hn_fallback_rows(rows, hn_signals, limit=3, min_points=200, max_age_hours=48.0)
+    if hn_clues:
+        rows.extend(hn_clues)
 
     cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0")
     router = PublicModels()
@@ -956,20 +1094,21 @@ def main() -> None:
     pending = len(rows)
     rows = [r for r in rows if r.get("translated") and has_chinese(r["title"])]
     pending -= len(rows)
+    counts = Counter(r["source"] for r in rows)
     for row in rows:
         if not has_chinese(row["summary"]):
             row["summary"] = "详见来源原文。"
-    counts = Counter(r["source"] for r in rows)
     for state in states:
         state["count"] = counts[state["id"]]
-    hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
-    hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
+    # Recompute hot IDs over visible Chinese rows only.
+    by_hot = sorted(rows, key=lambda x: (int(x["hot"]["has_signal"]), x["hot"]["score_24h"], x["time"]), reverse=True)
+    hot_ids = [x["id"] for x in by_hot[:20]]
     hot_topics = build_hot_topics(rows)
     projects = trending(router)
     projects["reading"] = reading
     translate_external_hot(external_hot, persist_cache=True, router=router)
     print("Public AI requests", router.calls, "DeepSeek requests", router.paid_calls)
-    external_hot = [x for x in external_hot if has_chinese(x.get("title_zh") or x["title"])]
+    external_hot = select_external_hot_top(external_hot, limit=12)
     market = fetch_market_snapshot()
     agenda = calendar(datetime.now(CST))
     overview = speed_read(top, market)

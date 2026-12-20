@@ -73,6 +73,7 @@ jobs:
         if: steps.pulse_data.outputs.skip_run != 'true'
         env:
           BRIEF_SLOT: ${{ steps.pulse_data.outputs.slot }}
+          GH_TOKEN: ${{ github.token }}
           AI_CACHE_PATH: .cache/ai-analysis-cache.json
           ARCHIVE_OUT: /tmp/pulse-data/archive
           MARKET_OUT: /tmp/pulse-data/market.json

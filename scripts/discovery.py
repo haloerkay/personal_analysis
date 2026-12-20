@@ -31,6 +31,28 @@ def entries(source, raw):
             if task:
                 summary += " 任务标签为 "+task+"。"
             yield item["createdAt"], title, summary, "https://huggingface.co/"+quote(name)
+    elif fmt == "gh_repos":
+        min_stars = int(source.get("min_stars", 500))
+        for item in json.loads(raw).get("items", []):
+            if item.get("private") or item.get("fork") or not item.get("created_at"):
+                continue
+            stars = int(item.get("stargazers_count") or 0)
+            name = str(item.get("full_name") or "").strip()
+            if stars < min_stars or not re.fullmatch(r"[\w.-]+/[\w.-]+", name):
+                continue
+            owner = name.split("/", 1)[0]
+            label = {"openai": "OpenAI", "anthropics": "Anthropic"}.get(owner.lower(), owner)
+            desc = plain(str(item.get("description") or "")).strip()
+            lang = str(item.get("language") or "").strip()
+            created_day = str(item["created_at"])[:10]
+            title = f"{label} 新开源仓库 {name}（{stars:,}★）"
+            parts = [f"开源于 {created_day}"]
+            if lang:
+                parts.append(f"主语言 {lang}")
+            if desc:
+                parts.append(f"简介：{desc[:120]}")
+            parts.append("GitHub 公开元数据，生产可用性请核对仓库说明。")
+            yield item["created_at"], title, "；".join(parts), f"https://github.com/{name}"
     else:
         raise ValueError("Unknown source format")
 
@@ -43,9 +65,10 @@ def collect(source, raw, now):
             continue
         desc = strip_html(desc)
         rows.append(dict(id=sha256_text(url)[:16], url=url, time=dt.isoformat(),
-                         source=source["id"], source_name=source["name"], category=0, tags=[0], tickers=[],
+                         source=source["id"], source_name=source["name"], category=0, tags=[0],
+                         tickers=["ANT"] if source["format"]=="gh_repos" and title.startswith("Anthropic ") else [],
                          title=title, orig_title=title, summary=desc[:180], raw_summary=desc[:1500],
-                         revision=sha256_text(title+"\n"+desc), translated=source["format"]=="hf_models",
+                         revision=sha256_text(title+"\n"+desc), translated=source["format"] in ("hf_models","gh_repos"),
                          kind="研究" if source["format"]=="hf_papers" else "官方", analysis=None,
                          also_reported_by=[], max_items=source["max_items"]))
     if source['format']=='antigravity' and 'rn-date' not in raw.decode('utf8'):

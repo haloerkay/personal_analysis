@@ -435,3 +435,49 @@ with patch.dict(os.environ, env), patch("analyze_public._call_gemini", side_effe
     assert PublicModels().generate("only one limited") == {}
     assert send.call_count == 1
 print("Source filters and quota-only fallback passed.")
+
+# Regression tests: GitHub lab repos, Techmeme 24h/1-item fallback, HN rescue, and external_hot backfill.
+from build_public import EXTERNAL_RELEVANT, build_hn_fallback_rows, cluster_duplicate_events, select_external_hot_top
+from discovery import collect as collect_discovery
+
+assert EXTERNAL_RELEVANT.search("The rank conjecture of Birch and Swinnerton-Dyer for elliptic curves over Q")
+assert EXTERNAL_RELEVANT.search("Anthropic's Rattle Language")
+
+old_tm = dict(id="tm_old", orig_title="Anthropic releases Rattle old", title="Anthropic releases Rattle old",
+              url="https://techmeme.com/old", source="techmeme", source_name="Techmeme 科技聚合",
+              time=(now - timedelta(hours=30)).isoformat(), kind="聚合", tags=[0], tickers=["ANT"],
+              also_reported_by=[], max_items=5, lead_fallback=True)
+fresh_tm1 = dict(old_tm, id="tm_1", orig_title="Anthropic releases Rattle formally verified language",
+                 title="Anthropic releases Rattle formally verified language", url="https://techmeme.com/1",
+                 time=(now - timedelta(hours=4)).isoformat())
+fresh_tm2 = dict(old_tm, id="tm_2", orig_title="Minor startup raises small seed round",
+                 title="Minor startup raises small seed round", url="https://techmeme.com/2",
+                 time=(now - timedelta(hours=1)).isoformat())
+clustered = cluster_duplicate_events([old_tm, fresh_tm1, fresh_tm2], now)
+assert [r["id"] for r in clustered] == ["tm_1"], clustered
+
+fake_hn = [
+    dict(platform="HN", title="The rank conjecture of Birch and Swinnerton-Dyer for elliptic curves over Q",
+         url="https://www.alphaxiv.org/abs/2612.bsd", article_url="https://www.alphaxiv.org/abs/2612.bsd",
+         comments_url="https://news.ycombinator.com/item?id=1", points=210, comments=162,
+         time=(now - timedelta(hours=6)).isoformat(timespec="minutes"), age_hours=6.0,
+         tokens={"rank", "conjecture", "birch", "swinnerton", "dyer", "elliptic", "curves"}, sig=None, matched=False),
+    dict(platform="HN", title="Ask HN: How do you deal with AI anxiety?",
+         url="https://news.ycombinator.com/item?id=2", article_url="", comments_url="https://news.ycombinator.com/item?id=2",
+         points=689, comments=779, time=(now - timedelta(hours=5)).isoformat(timespec="minutes"), age_hours=5.0,
+         tokens={"deal", "anxiety"}, sig=None, matched=False),
+]
+rescued = build_hn_fallback_rows(clustered, fake_hn, limit=2, min_points=200, max_age_hours=48.0)
+assert len(rescued) == 1 and rescued[0]["kind"] == "聚合" and rescued[0]["source"] == "hn_top"
+
+ext_pool = [{"title": f"Model {i}", "title_zh": "" if i in (0, 4, 8) else f"中文条目 {i}"} for i in range(16)]
+ext_top = select_external_hot_top(ext_pool, limit=12)
+assert len(ext_top) == 12 and all("中文" in x["title_zh"] for x in ext_top) and ext_top[11]["title_zh"] == "中文条目 14"
+
+gh_payload = json.dumps({"items": [
+    {"full_name": "anthropics/rattle", "stargazers_count": 22263, "created_at": (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ"), "description": "Formally verified language", "language": "Rattle"},
+    {"full_name": "anthropics/via-align", "stargazers_count": 65, "created_at": (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ"), "description": "Small tool", "language": "Rust"},
+]}).encode("utf-8")
+gh_rows = collect_discovery({"id": "gh_lab_repos", "name": "头部实验室新开源仓库", "format": "gh_repos", "min_stars": 500, "max_items": 2}, gh_payload, now)
+assert len(gh_rows) == 1 and "anthropics/rattle" in gh_rows[0]["title"] and gh_rows[0]["translated"] is True
+print("Discovery, Techmeme 24h/1-item fallback, HN rescue, and external_hot backfill tests passed.")
