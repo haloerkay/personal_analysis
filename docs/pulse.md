@@ -16,6 +16,14 @@
 - 日历取美国经济分析局、美联储和美国劳工统计局日程，辅以交易所已确认的特殊交易安排。休市以常规开盘时刻标记，年份变化需要维护交易所通知。日历不包含未确认的财报预测。
 - ETF 净流量来自 Farside，按美国交易日和百万美元展示，排除不完整行。读取失败时隐藏该数据。
 
+## 公开内容的备用模型
+
+在 [Actions Secrets](https://github.com/haloerkay/personal_analysis/settings/secrets/actions/new) 中添加 `DEEPSEEK_API_KEY`。密钥仅传入构建步骤。不要粘贴到配置文件、网页或聊天中。
+
+同一次构建中，已配置的 Gemini 主备模型都返回 HTTP 429 后，当前批次和后续请求才会使用 [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)（官方调用名 `deepseek-flash`）。下一次构建从 Gemini 开始。超时、鉴权失败和未配置 Gemini 均不单独触发付费切换。
+
+简报分析、标题翻译、开源简介和热议翻译共享备用额度。默认每次构建最多请求 10 次，按实际用量计费。仓库 Actions 变量 `DEEPSEEK_MAX_CALLS` 设为 `0` 即可关闭。备用模型请求异常后，本次构建不再重试。工作流日志记录调用次数，未通过事实校验的结果不进入精选。
+
 ## 飞书群卡片推送
 
 1. 创建自定义机器人，安全设置建议启用「自定义关键词：`科技简报`」和/或「签名校验」。
@@ -36,6 +44,12 @@ python scripts/feishu_digest.py
 
 ## 信源覆盖与证据要求
 
+`config/sources.json` 的 mode 控制公开站点的采集和发布。
+
+- 未标注的核心来源和 focused 主题来源参与日常筛选。常规 Form 4 不进入新闻流。
+- lead 仅匹配已有事件，weekly 仅在北京时间周日每源最多提供一条候选。paused 已禁用。
+- trial 仅记录匹配数，微软研究院和美团技术团队暂不进入推送。reading 仅在开源榜的本周视图提供周刊和月刊原文入口。
+
 | 方向 | 直接接入 | 仍需注意 |
 | --- | --- | --- |
 | 大模型 | OpenAI、Google、DeepMind、Meta Llama 仓库 | Anthropic 使用镜像发现和官网链接。Llama 只覆盖模型仓库。 |
@@ -46,6 +60,5 @@ python scripts/feishu_digest.py
 
 [开源](https://haloerkay.github.io/personal_analysis/#github) 的数据来自 [GitHub Trending](https://github.com/trending)，按今日或本周入榜项目排序，排除部分敏感主题。星标是热度信号。项目简介来自 AI 编审稿或 Gemini 对仓库描述的概括，按仓库名和描述版本匹配。
 
-[评测](https://haloerkay.github.io/personal_analysis/#models) 使用 [Artificial Analysis](https://artificialanalysis.ai/data-api) 的内部使用范围。运行 python scripts/aa_local.py 时只在本机输入密钥，浏览器读取导出文件，不把数据放进公开仓库、网页产物或飞书。
 
 本地检验可运行 python scripts/test_public.py。历史归档保留当时的信息，不把未获得原始证据的标题强行扩展为分析。

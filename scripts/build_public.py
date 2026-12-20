@@ -28,7 +28,7 @@ from events import calendar
 from trending import trending
 from discovery import collect as collect_discovery
 from brief import prepare, speed_read
-from analyze_public import translate_external_hot
+from analyze_public import PublicModels, translate_external_hot
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
 from market_snapshot import fetch_market_snapshot, STOCKS, WATCH
 
@@ -173,7 +173,7 @@ TICKER_PATTERNS.extend(EXTRA_PATTERNS)
 
 def extract_tags(sid: str, title: str) -> list[int]:
     """Return ordered list of matching category indices (0=AI, 1=Chips/US, 2=Crypto, 3=Macro)."""
-    if sid in {"codex_releases","claude_releases","cursor_updates","github_ai","arxiv_ai"}:
+    if sid in {"codex_releases","claude_releases","cursor_updates","github_ai","arxiv_ai","ms_research","meituan_tech","ruanyf_weekly","hello_github"}:
         return [0]
     if sid in {"bea_news", "fed_policy"}:
         return [3] if re.search("GDP|Gross Domestic|Personal Income|Trade in Goods|FOMC|monetary policy|interest rate", title, re.I) else []
@@ -409,8 +409,12 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
             continue
         tags = extract_tags(sid, orig_title)
         try:
-            ts = datetime.strptime(item.published_cst, "%Y-%m-%d %H:%M CST").replace(tzinfo=CST)
             link = urlsplit(item.link)
+            date = re.match(r"^/(\d{4}/\d\d/\d\d)/", link.path)
+            if sid == "meituan_tech" and item.published_cst == "unknown" and date:
+                ts = datetime.strptime(date[1], "%Y/%m/%d").replace(tzinfo=CST)
+            else:
+                ts = datetime.strptime(item.published_cst, "%Y-%m-%d %H:%M CST").replace(tzinfo=CST)
         except ValueError:
             continue
         if (
@@ -418,7 +422,7 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
             or link.scheme not in ("https", "http")
             or not link.hostname
             or link.username
-            or not now - timedelta(days=7) <= ts <= now + timedelta(minutes=15)
+            or not now - timedelta(days={"hello_github": 45, "ruanyf_weekly": 14, "meituan_tech": 30}.get(sid, 7)) <= ts <= now + timedelta(minutes=15)
         ):
             continue
         raw_snippet = re.split(r"#欢迎|欢迎关注|本文来自", item.summary_full)[0].strip()
@@ -475,7 +479,7 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
     """Deduplicate identical URLs/titles and merge bilingual cross-source coverage of the same event."""
     ordered = sorted(
         candidates,
-        key=lambda r: (KIND_PRIORITY.get(r["kind"], 0), r["time"]),
+        key=lambda r: (not r.get("lead_only"), KIND_PRIORITY.get(r["kind"], 0), r["time"]),
         reverse=True,
     )
     kept: list[dict] = []
@@ -534,7 +538,7 @@ def cluster_duplicate_events(candidates: list[dict]) -> list[dict]:
             seen_norm_titles.add(norm_title)
             continue
 
-        if counts[row["source"]] >= row["max_items"]:
+        if row.get("lead_only") or counts[row["source"]] >= row["max_items"]:
             continue
 
         counts[row["source"]] += 1
@@ -859,9 +863,37 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
     return dates_list
 
 
+ENGINEERING = re.compile(r"agent|inferenc|token|LLM|模型|智能体|推理|编程|AI coding|LongCat", re.I)
+DISTRACTION = re.compile(r"\b(movie|film|celebrity|giveaway|internship)\b|招聘|电影|八卦|无人机配送|年度盘点|科协成立|会议速记|实习岗位", re.I)
+CHAIN = re.compile(r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|ETF|USDC|USDT)\b|比特币|以太坊|稳定币|资金费率|巨鲸|SEC\b|regulat|exploit|outage|遭攻击|重大漏洞|宕机", re.I)
+POLICY = re.compile(r"FOMC|monetary policy|interest rate|inflation|balance sheet|discount rate|liquidity|economic projections|Beige Book", re.I)
+MARKETS = re.compile(r"earnings|guidance|capex|revenue|outlook|盈利|财报|营收|资本开支|业绩|指引|出口管制|CPI|PCE|FOMC|非农|降息|加息|降准|利率|美债|通胀|美联储|恒生科技|创业板指|科创50|沪深300", re.I)
+
+
+def relevant(row, mode):
+    title, sid = row["orig_title"], row["source"]
+    if DISTRACTION.search(title) or title.startswith(("4 - ", "4/A - ")):
+        return False
+    if mode == "trial":
+        return bool(ENGINEERING.search(title))
+    if sid == "fed_press":
+        return bool(POLICY.search(title))
+    if sid in {"panews", "the_block", "dl_news", "coindesk"}:
+        return bool(CHAIN.search(title))
+    if mode in ("weekly", "focused"):
+        if sid in {"ft_tech", "cnbc_tech", "wscn_articles"}:
+            return bool(CHIPS.search(title) or MARKETS.search(title) or
+                        (AI.search(title) and re.search(r"发布|定价|限制|训练|开源|模型|融资|launch|release|pricing|training|regulat", title, re.I)))
+        return bool(AI.search(title) or ENGINEERING.search(title) or CHIPS.search(title)
+                    or CHAIN.search(title) or MARKETS.search(title))
+    return True
+
+
 def main() -> None:
     now = datetime.now(CST)
-    sources = [s for s in CONFIG["sources"] if s.get("enabled", True)]
+    sources = [s for s in CONFIG["sources"] if s.get("enabled", True)
+               and (s.get("mode") != "weekly" or now.weekday() == 6)]
+    reading = []
 
     states, candidates = [], []
     def collect(source):
@@ -870,9 +902,30 @@ def main() -> None:
         return read_source(source, now)
     with ThreadPoolExecutor(8) as pool, ThreadPoolExecutor(1) as sec_pool:
         jobs = [(sec_pool if src["format"] == "sec_json" else pool).submit(collect, src) for src in sources]
-        for job in jobs:
+        for src, job in zip(sources, jobs):
             state, batch = job.result()
+            mode = src.get("mode", "core")
+            state["mode"] = mode
             states.append(state)
+            if mode == "reading":
+                for row in sorted(batch, key=lambda x: x["time"], reverse=True):
+                    link = urlsplit(row["url"])
+                    host = urlsplit(src["url"]).hostname
+                    if link.scheme in ("http", "https") and link.hostname == host:
+                        if src["id"] == "ruanyf_weekly" and "/weekly-issue-" not in link.path:
+                            continue
+                        reading.append(dict(title=src["name"], url=link._replace(scheme="https").geturl()))
+                        break
+                continue
+            batch = [row for row in batch if relevant(row, mode)]
+            if mode == "trial":
+                print("Trial", src["id"], "matches", len(batch))
+                continue
+            if mode == "lead":
+                for row in batch:
+                    row["lead_only"] = True
+            if mode == "weekly":
+                batch = batch[:1]
             candidates.extend(batch)
 
     rows = cluster_duplicate_events(candidates)
@@ -880,8 +933,8 @@ def main() -> None:
         raise SystemExit("No usable news. Keeping last deployment.")
 
     cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0")
-    projects = trending()
-    top = prepare(rows, now, CONFIG["user_agent"], int(cap) if cap.isdigit() else 0)
+    router = PublicModels()
+    top = prepare(rows, now, CONFIG["user_agent"], int(cap) if cap.isdigit() else 0, router)
     if not top:
         raise SystemExit("No evidence-backed Chinese picks. Keeping last deployment.")
     pick_ids = [r["id"] for r in top]
@@ -897,7 +950,10 @@ def main() -> None:
     hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
     hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
     hot_topics = build_hot_topics(rows)
-    translate_external_hot(external_hot, persist_cache=True)
+    projects = trending(router)
+    projects["reading"] = reading
+    translate_external_hot(external_hot, persist_cache=True, router=router)
+    print("Public AI requests", router.calls, "DeepSeek requests", router.paid_calls)
     external_hot = [x for x in external_hot if has_chinese(x.get("title_zh") or x["title"])]
     market = fetch_market_snapshot()
     agenda = calendar(datetime.now(CST))

@@ -21,7 +21,7 @@ function icon(target,k,filled=false){
 }
 
 async function refreshEdition(){
- if(!isRemote||document.hidden||view==='models'||$('detail').open)return;
+ if(!isRemote||document.hidden||$('detail').open)return;
  try{
   const res=await fetch('feed.json?check='+Math.floor(Date.now()/300000),{cache:'no-store'});
   if(!res.ok)return;
@@ -56,7 +56,7 @@ function weekdayLabel(dayStr){
 
 const todayCST=getTodayCST();
 // 5 mutually exclusive main views: brief | hot | feed | future | market (+ right-bar saved library)
-const deepTabs=['github','models','future','market'];
+const deepTabs=['github','future','market'];
 let view=deepTabs.includes(location.hash.slice(1))?location.hash.slice(1):'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
 let dateMode='day',selectedDate=todayCST,feedSort='time',onlyUnread=false;
 let loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
@@ -598,7 +598,7 @@ function renderExternalHotPanel(){
  }
 }
 
-let period='daily',order='gain',aaRows=[],analyzedOnly=false;
+let period='daily',order='gain',analyzedOnly=false;
 function renderProjects(){
  const projects=d.projects||{},entries=[...(projects[period]||[])].sort((a,b)=>b[order]-a[order]);
  $('ghStamp').textContent=(period==='daily'?'今日':'本周')+' · '+entries.length+' 个项目 · '+(projects.updated||d.generated).slice(0,16).replace('T',' ')+' 北京时间';
@@ -607,6 +607,14 @@ function renderProjects(){
   btn.classList.toggle('on',selected);btn.setAttribute('aria-pressed',String(selected));
   btn.onclick=()=>{if(id==='ghPeriod')period=btn.dataset.choice;else order=btn.dataset.choice;renderProjects()};
  }
+ const reading=$('ghReading');
+ reading.replaceChildren();
+ if(period==='weekly')for(const item of projects.reading||[]){
+  if(!/^https:\/\//.test(item.url))continue;
+  const link=el('a','',item.title+' ↗');
+  link.href=item.url;link.target='_blank';link.rel='noreferrer noopener';reading.append(link);
+ }
+ reading.hidden=!reading.childElementCount;
  const list=$('repos');list.replaceChildren();
  if(!entries.length)list.append(el('p','empty','本期榜单暂未获取。'));
  entries.forEach((entry,i)=>{
@@ -618,48 +626,14 @@ function renderProjects(){
   body.append(meta);a.append(el('b','rank',String(i+1).padStart(2,'0')),body);list.append(a);
  });
 }
-function renderBench(){
- const k=$('aaSort').value,table=el('table'),tr=el('tr');
- $('aaTable').replaceChildren();$('aaClear').hidden=!aaRows.length;
- if(!aaRows.length)return;
- for(const t of ['模型','智能指数','词元/秒','输入美元','输出美元'])tr.append(el('th','',t));
- table.append(tr);
- const sorted=[...aaRows].sort((a,b)=>a[k]==null?(b[k]==null?0:1):b[k]==null?-1:(a[k]-b[k])*(k==='index'||k==='speed'?-1:1));
- for(const row of sorted){
-  const r=el('tr');
-  for(const v of [row.name,row.index,row.speed,row.input,row.output])r.append(el('td','',v==null?'—':String(v)));
-  table.append(r);
- }
- $('aaTable').append(table);
-}
-$('aaFile').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
- aaRows=[];
- try{
-  if(file.size>25000000)throw Error();
-  const payload=JSON.parse(await file.text()),num=x=>Number.isFinite(x)?x:null;
-  aaRows=payload.data.filter(x=>x&&typeof x.name==='string').slice(0,5000).map(x=>({
-   name:x.name.slice(0,160),index:num(x.evaluations?.artificial_analysis_intelligence_index),
-   speed:num(x.performance_v3?.mean_output_tokens_per_second??x.median_output_tokens_per_second),
-   input:num(x.pricing?.price_1m_input_tokens),output:num(x.pricing?.price_1m_output_tokens)
-  })).filter(x=>[x.index,x.speed,x.input,x.output].some(v=>v!==null));
-  if(!aaRows.length)throw Error();
-  $('aaStatus').textContent=aaRows.length+' 个模型 · 智能指数版本 '+(payload.intelligence_index_version||'未标注')+' · 价格按每百万词元计，缺失值用横线表示';
- }catch{aaRows=[];$('aaStatus').textContent='无法读取，请使用官方模型接口导出的 JSON 文件。'}
- e.target.value='';renderBench();
-};
-$('aaSort').onchange=renderBench;
-$('aaClear').onclick=()=>{aaRows=[];$('aaStatus').textContent='已清除本地数据';renderBench()};
-
 function render(){
  document.querySelectorAll('#nav button').forEach(b=>{
   b.classList.toggle('active',b.dataset.view===view);
   b.setAttribute('aria-selected',String(b.dataset.view===view));
  });
  const targetHash=deepTabs.includes(view)?'#'+view:'';
- document.body.classList.toggle('explore-view',view==='github'||view==='models');
+ document.body.classList.toggle('explore-view',view==='github');
  $('githubPanel').hidden=view!=='github';
- $('modelsPanel').hidden=view!=='models';
  if(isRemote&&location.hash!==targetHash){
   history.replaceState(null,'',location.pathname+location.search+targetHash);
  }
@@ -670,7 +644,7 @@ function render(){
  syncDateBar();
  renderOverview();
  if(view==='github'){renderProjects();return}
- if(view==='models'||view==='future')return;
+ if(view==='future')return;
  if(view==='market'){renderMarket();return;}
 
  $('hot24h').classList.toggle('on',hotWindow==='24h');

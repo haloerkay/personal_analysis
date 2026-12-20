@@ -96,6 +96,8 @@ jobs:
           AI_CACHE_PATH: .cache/ai-analysis-cache.json
           ARCHIVE_OUT: /tmp/pulse-data/archive
           MARKET_OUT: /tmp/pulse-data/market.json
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_MAX_CALLS: ${{ vars.DEEPSEEK_MAX_CALLS || '10' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-helium' }}
           GEMINI_FALLBACK_MODEL: ${{ vars.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash' }}

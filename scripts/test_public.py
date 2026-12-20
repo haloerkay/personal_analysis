@@ -379,10 +379,49 @@ for hour,minute,expr,expected in [
 from trending import parse
 example = '<article><a href="/org/repo/stargazers">10,195</a> <p>Example</p> <span>1,130 stars today</span></article>'
 assert parse(example,"daily")[0]["gain"]==1130 and not parse(example,"weekly")
-assert "projects" in feed and 'data-view="github"' in index_html and 'data-view="models"' in index_html
+assert "projects" in feed and 'data-view="github"' in index_html and 'data-view="models"' not in index_html and 'id="ghReading"' in index_html
 print("Delayed schedules, repository counters and navigation passed.")
 
 from brief import rank
 now = datetime.now(CST)
 event = dict(time=now.isoformat(),kind="媒体",source="panews",tickers=["BTC-USD"],orig_title="巨鲸平仓 BTC 多单")
 assert rank(event,now)>rank(dict(event,orig_title="法院要求交出钱包私钥"),now)
+
+from analyze_public import PublicModels
+from build_public import relevant, CONFIG
+
+enabled = {s["id"]: s.get("mode", "core") for s in CONFIG["sources"] if s.get("enabled", True)}
+assert not {"marketwatch", "chinanews_finance"} & enabled.keys()
+assert all(enabled[x["source"]] not in {"lead", "trial", "reading"} for x in feed["stories"])
+assert not relevant(dict(event, orig_title="4 - NVIDIA"), "core")
+assert not relevant(dict(event, source="ft_tech", orig_title="An OpenAI movie"), "focused")
+assert relevant(event, "focused")
+assert not relevant(dict(event, orig_title="普通代币空投"), "focused")
+assert relevant(dict(event, source="cnbc_tech", orig_title="Micron earnings"), "focused")
+
+env = dict(GEMINI_API_KEY="test", GEMINI_MODEL="primary", GEMINI_FALLBACK_MODEL="secondary",
+           DEEPSEEK_API_KEY="fixture", DEEPSEEK_MAX_CALLS="1")
+with patch.dict(os.environ, env), patch("analyze_public._call_gemini", side_effect=RateLimitError("429")) as gem, \
+        patch("analyze_public.urllib.request.urlopen") as send:
+    send.return_value.__enter__.return_value.read.return_value = json.dumps(
+        {"choices": [{"message": {"content": '{"ok":true}'}}]}).encode()
+    router = PublicModels()
+    assert router.generate("JSON") == {"ok": True}
+    assert router.generate("limit") == {}
+    assert gem.call_count == 2 and send.call_count == 1
+    req = send.call_args.args[0]
+    body = json.loads(req.data)
+    assert req.full_url == "https://api.deepseek.com/chat/completions"
+    assert body["model"] == router.last_model == "deepseek-flash"
+    assert body["thinking"]["type"] == "disabled" and "fixture" not in str(body)
+    assert req.get_header("Authorization") == "Bearer fixture"
+    with patch.dict(os.environ, {"DEEPSEEK_API_KEY": ""}):
+        assert PublicModels().generate("no key") == {}
+    with patch.dict(os.environ, {"DEEPSEEK_MAX_CALLS": "0"}):
+        assert PublicModels().generate("disabled") == {}
+    gem.side_effect = [RateLimitError("429"), {"ok": True}]
+    assert PublicModels().generate("secondary works") == {"ok": True}
+    gem.side_effect = [TimeoutError(), RateLimitError("429")]
+    assert PublicModels().generate("only one limited") == {}
+    assert send.call_count == 1
+print("Source filters and quota-only fallback passed.")

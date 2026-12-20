@@ -390,21 +390,16 @@ dialog button.prompt-btn{padding:7px 11px;border:1px solid var(--green);border-r
 .repo-meta{margin-top:auto;padding-top:12px;color:var(--soft);font-size:12.5px}
 .repo-meta strong,.repo-meta small{color:var(--green)}
 .repo-meta small{margin-left:auto}
-.bench .switches,.bench details{margin-top:18px}
-.bench select,.aa-import{font-size:14px;cursor:pointer;color:var(--fg);background:var(--panel);border:1px solid var(--line);padding:10px 12px;border-radius:9px}
-.aa-import{background:var(--tag);color:var(--green);position:relative}
-.aa-import input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-.aa-import:focus-within{outline:2px solid var(--green)}
-.bench summary{cursor:pointer;font-size:14px}
-#aaTable{overflow-x:auto}
-#aaTable table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
-#aaTable td,#aaTable th{border-bottom:1px solid var(--line);padding:12px;white-space:nowrap}
 @media(max-width:980px){nav{gap:19px}#nav{gap:16px}#nav button{font-size:14px}}
 @media(max-width:790px){
  header nav.wrap{display:grid;grid-template-columns:1fr auto;grid-template-rows:48px 38px;height:auto;gap:0}
- header #nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+ header #nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
  header #nav button{padding:0;font-size:14px}
  .desk{margin-top:18px}.desk h2{font-size:21px}
  #repos{grid-template-columns:1fr;gap:10px}.repo{padding:15px;gap:10px}
  .desk .switches{gap:6px}.desk .seg button{padding:7px 9px}
 }
+
+#ghReading{font-size:14px;display:flex;gap:16px;flex-wrap:wrap;margin:14px 0}
+#ghReading[hidden]{display:none}
+#ghReading a{color:var(--green)}

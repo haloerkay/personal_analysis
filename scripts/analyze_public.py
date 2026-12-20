@@ -392,6 +392,8 @@ def _call_openai_compat(
             {"role": "user", "content": prompt},
         ],
     }
+    if base_url == DEEPSEEK_URL and model == DEEPSEEK_MODEL:
+        body.update(thinking={"type": "disabled"}, max_tokens=6000)
     req = urllib.request.Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -411,6 +413,60 @@ def _call_openai_compat(
         raise TransientServiceError(f"OpenAI-compatible timeout after {timeout}s: {exc}") from None
     text = data["choices"][0]["message"]["content"]
     return _extract_json_object(text)
+
+
+DEEPSEEK_URL = "https://api.deepseek.com"
+DEEPSEEK_MODEL = "deepseek-flash"
+
+
+class PublicModels:
+    """Share quota state and the paid request budget across one public build."""
+
+    def __init__(self):
+        self.key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.primary, self.level = get_gemini_config()
+        fallback = get_gemini_fallback_model(self.primary)
+        self.models = list(dict.fromkeys(m for m in [self.primary, fallback] if m))
+        self.limited = set()
+        self.backup = os.getenv("DEEPSEEK_API_KEY", "").strip()
+        cap = os.getenv("DEEPSEEK_MAX_CALLS", "10").strip()
+        self.remaining = int(cap) if re.fullmatch(r"[0-9]{1,3}", cap) else 0
+        self.paid_calls = self.calls = 0
+        self.last_model = None
+
+    def generate(self, prompt, timeout=60, light=False, stop_at=None):
+        if not self.key:
+            return {}
+        for name in self.models:
+            if name in self.limited:
+                continue
+            if stop_at is not None and self.calls >= stop_at:
+                return {}
+            self.last_model = name
+            self.calls += 1
+            try:
+                level = self.level if name == self.primary and not light else "low"
+                return _call_gemini(prompt, self.key, name, level, timeout=timeout)
+            except RateLimitError:
+                self.limited.add(name)
+                print("Gemini HTTP 429", name)
+            except Exception as exc:
+                print("Gemini unavailable", name, type(exc).__name__)
+        if not self.models or len(self.limited) != len(self.models):
+            return {}
+        if not self.backup or not self.remaining or (stop_at is not None and self.calls >= stop_at):
+            return {}
+        self.last_model = DEEPSEEK_MODEL
+        self.remaining -= 1
+        self.paid_calls += 1
+        self.calls += 1
+        print("Quota fallback", DEEPSEEK_MODEL, self.paid_calls)
+        try:
+            return _call_openai_compat(prompt, self.backup, DEEPSEEK_URL, DEEPSEEK_MODEL, timeout=timeout)
+        except Exception as exc:
+            self.remaining = 0
+            print("DeepSeek paused for this build", type(exc).__name__)
+            return {}
 
 
 def analyze_story_with_env(
@@ -652,7 +708,7 @@ def apply_cached_or_live_analyses(
     return stats
 
 
-def translate_external_hot(ext_items: list[dict], persist_cache: bool = True) -> None:
+def translate_external_hot(ext_items: list[dict], persist_cache: bool = True, router=None) -> None:
     """Batch-translate external HN/Lobsters English titles in 1 lightweight API call."""
     if not ext_items:
         return
@@ -670,23 +726,16 @@ def translate_external_hot(ext_items: list[dict], persist_cache: bool = True) ->
         else:
             missing.append((ekey, it))
 
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not missing or not gemini_key:
+    if not missing:
         return
-
-    primary_model, _ = get_gemini_config()
-    fb_model = get_gemini_fallback_model(primary_model) or primary_model
+    router = router or PublicModels()
     numbered = "\n".join(f"{idx}: {it['title']}" for idx, (_, it) in enumerate(missing))
     prompt = (
         "把以下 Hacker News / Lobsters 英文科技标题忠实准确翻译成简洁中文（保留专业术语如 AI 模型名、公司名、代码名，不夸大、不删改事实）。\n"
         '仅输出 JSON 对象，key 为序号字符串，value 为中文标题，如 {"0":"...","1":"..."}。\n\n'
         + numbered
     )
-    try:
-        res = _call_gemini(prompt, gemini_key, fb_model, "low", timeout=45)
-    except Exception as exc:
-        print(f"External hot batch translation skipped: {type(exc).__name__}: {exc}")
-        return
+    res = router.generate(prompt, timeout=45, light=True)
     if not isinstance(res, dict):
         return
     updated = False

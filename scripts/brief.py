@@ -7,8 +7,8 @@ import re
 import time
 
 from analyze_public import (
-    ROOT, BANNED_HYPE, RateLimitError, _call_gemini, get_gemini_config,
-    get_gemini_fallback_model, get_runtime_cache_path, load_cache, save_cache,
+    ROOT, BANNED_HYPE, PublicModels,
+    get_runtime_cache_path, load_cache, save_cache,
     fetch_article_text, has_chinese,
 )
 from common import fetch_raw_bytes, load_json, sha256_text
@@ -150,7 +150,7 @@ PROMPT = """你是中文财经科技编辑。输入是分开的新闻材料，�
 """
 
 
-def prepare(rows, now, ua, max_calls):
+def prepare(rows, now, ua, max_calls, router=None):
     filings(rows, ua)
     for row in rows:
         row.setdefault("revision", sha256_text(row['orig_title']+'\n'+row['raw_summary']))
@@ -167,10 +167,15 @@ def prepare(rows, now, ua, max_calls):
     targets += [r for r in pool if r not in targets][:max(0, 24-len(targets))]
     path = get_runtime_cache_path()
     cache = load_cache(path)
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    model, level = get_gemini_config()
-    fallback = get_gemini_fallback_model(model)
-    done = hits = calls = 0
+    router = router or PublicModels()
+    start = router.calls
+
+    def ask(prompt, limit, timeout, light=False):
+        if router.calls > start and len(router.limited) < len(router.models):
+            time.sleep(min(15., max(0., float(os.getenv("GEMINI_REQUEST_INTERVAL_SEC", "6.5")))))
+        return router.generate(prompt, timeout, light, start + (max_calls or limit))
+
+    done = hits = 0
     pending = []
     # Reuse reviewed summaries even when a story moves below the full-text candidate limit.
     for row in ordered:
@@ -181,7 +186,7 @@ def prepare(rows, now, ua, max_calls):
             row.update(title=key_cached["title"],summary=key_cached["summary"],translated=True,
                        analysis=dict(impact=key_cached["impact"],analyzer=key_cached["analyzer"],evidence_scope="来源摘要"))
             hits += 1
-    if key:
+    if router.key:
         need = [r for r in targets if not r.get('analysis')]
         with ThreadPoolExecutor(4) as pool_workers:
             for row, (scope, evidence) in zip(need, pool_workers.map(lambda r: evidence_for(r, ua), need)):
@@ -194,32 +199,11 @@ def prepare(rows, now, ua, max_calls):
                     hits += 1
                 else:
                     pending.append((row, scope, evidence))
-    models = list(dict.fromkeys(x for x in [model, fallback] if x))
-    # Transient failures should not exhaust the budget on a congested service.
-    failures = 0
     for i in range(0, len(pending), 4):
         batch = pending[i:i+4]
         prompt = PROMPT + json.dumps({r['id']: ev for r, _, ev in batch}, ensure_ascii=False)
-        out = {}
-        while models and calls < (max_calls or 8):
-            if calls:
-                time.sleep(min(15., max(0., float(os.getenv("GEMINI_REQUEST_INTERVAL_SEC", "6.5")))))
-            calls += 1
-            used = models[0]
-            try:
-                out = _call_gemini(prompt, key, used, level if used==model else "low", timeout=65)
-                failures = 0
-                break
-            except Exception as exc:
-                failures += 1
-                print("Batch skipped", used, type(exc).__name__)
-                if failures >= 3:
-                    models.clear()
-                    break
-                if isinstance(exc, RateLimitError) or len(models)>1:
-                    models.pop(0)
-                else:
-                    break
+        out = ask(prompt, 8, 65)
+        used = router.last_model
         for row, scope, evidence in batch:
             item = out.get(row['id']) if isinstance(out,dict) else None
             if not valid(item, evidence):
@@ -253,23 +237,14 @@ def prepare(rows, now, ua, max_calls):
         else:
             extra.append((r,k,evidence))
     for offset in range(0,len(extra),8):
-        if not key or not models or calls >= (max_calls or 14):
+        if not router.key or router.calls-start >= (max_calls or 14):
             break
         group=extra[offset:offset+8]
         prompt=PROMPT+json.dumps({r["id"]:ev for r,k,ev in group},ensure_ascii=False)
-        used=models[0]
-        calls+=1
-        try:
-            time.sleep(6.5)
-            out=_call_gemini(prompt,key,used,"low",timeout=48)
-            if not isinstance(out,dict):
-                continue
-        except Exception as exc:
-            print("Summary retry deferred",type(exc).__name__)
-            if len(models)>1:
-                models.pop(0)
-                continue
-            break
+        out = ask(prompt, 14, 48, light=True)
+        used = router.last_model
+        if not isinstance(out, dict):
+            continue
         for r,k,evidence in group:
             item=out.get(r["id"])
             if valid(item,evidence):
@@ -284,7 +259,7 @@ def prepare(rows, now, ua, max_calls):
     untranslated = [r for r in rows if not r.get("translated")]
     for i in range(0, len(untranslated), 30):
         batch = untranslated[i:i+30]
-        translate_external_hot(batch, persist_cache=True)
+        translate_external_hot(batch, persist_cache=True, router=router)
         for r in batch:
             title = r.pop("title_zh", "")
             if title and not numbers(title)-numbers(r["orig_title"]):
@@ -296,7 +271,7 @@ def prepare(rows, now, ua, max_calls):
                  and (r["kind"]!="监管" or r.get("facts_url"))]
     recent = [r for r in available if now-datetime.fromisoformat(r["time"]) < timedelta(hours=48)]
     picks = balanced(recent + [r for r in available if r not in recent], 8)
-    print(f"AI batches={calls} generated={done} cached={hits} eligible={len(available)}")
+    print(f"AI requests={router.calls-start} generated={done} cached={hits} eligible={len(available)}")
     return picks
 
 
