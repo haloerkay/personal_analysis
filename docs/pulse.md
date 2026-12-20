@@ -2,7 +2,18 @@
 
 [打开全中文网页](https://haloerkay.github.io/personal_analysis/) · [运行或检查工作流](https://github.com/haloerkay/personal_analysis/actions/workflows/public-brief.yml) · [配置 GitHub 密钥](https://github.com/haloerkay/personal_analysis/settings/secrets/actions/new)
 
-北京时间 07:23、19:53 计划启动，实际送达受运行时间和排队影响。行情另按小时更新。
+全部时间为北京时间。调度和补跑都使用 GitHub Actions，无需本地进程。
+
+| 时间 | 任务 | 飞书 |
+| --- | --- | --- |
+| 07:23、08:17、10:37 | 早报及补跑，07:20 至 11:30 前有效 | 当期一次 |
+| 19:53、20:47、22:27 | 晚报及补跑，19:50 至 23:30 前有效 | 当期一次 |
+| 10:31、13:31、17:31、23:31 | 网页更新，最多延后两小时，当日有效 | 不发送 |
+| 每小时 07、37 分 | 行情快照，独立核对补跑需求 | 仅在早晚报缺失时请求对应工作流 |
+
+行情任务读取 pulse-data 的发布时间和飞书确认记录。自动任务只补当前有效时段，优先早晚报。手动运行行情仅检查、更新行情。网页补更与上次成功构建至少间隔 40 分钟。手动发布默认不发飞书，不占用早晚报名额。
+
+工作流在开始前再次检查日期、时段和完成标记。飞书仅在接口确认后记录当期送达，网页仅在 Pages 部署成功后记录构建时间。两类触发均可能受 GitHub 排队或丢失事件影响。若飞书接收成功但记录写入失败，重试仍可能重复，应核对群消息与运行日志。
 
 ## 3 分钟速读和日历
 
@@ -10,7 +21,7 @@
 
 - 精选只收录有中文事实摘要、AI 简析和来源链接的记录。动态允许只有中文标题或原始中文摘要。未翻译内容暂缓展示。
 - 按关注清单、证据类型、时效性及题材排序。聚合页只用于发现线索，同题报道不代表独立核实。
-- Gemini 使用公开材料分批生成，按原文片段、标题和内容版本缓存。首轮优先处理 24 条，后续按 8 条一组补充摘要，默认简析请求总上限 14 次。开源简介和标题翻译另计。遇到限额优先复用匹配的历史分析。data/brief-editions.json 保存带原始版本指纹的 AI 编审稿。
+- 模型基于公开材料分批生成，按原文片段、标题和内容版本缓存。首轮优先处理 24 条，后续按 8 条一组补充摘要，默认简析请求总上限 14 次。开源简介和标题翻译另计。模型用连续原文片段支持摘要，程序检查原文匹配和数字出处，不替代对原报道真实性的独立核验。遇到限额优先复用匹配的历史分析。data/brief-editions.json 保存带原始版本指纹的 AI 编审稿。
 - GitHub Secrets 中配置 GEMINI_API_KEY。可用变量包括 GEMINI_MODEL、GEMINI_FALLBACK_MODEL、GEMINI_THINKING_LEVEL、GEMINI_MAX_LIVE_CALLS 和 GEMINI_REQUEST_INTERVAL_SEC。禁止传入个人账户、私人策略和持仓。
 - SEC 时间取 acceptanceDateTime。季度营收按申报编号匹配 Company Facts 的美元季度数据。没有相同口径就省略对比。
 - 日历取美国经济分析局、美联储和美国劳工统计局日程，辅以交易所已确认的特殊交易安排。休市以常规开盘时刻标记，年份变化需要维护交易所通知。日历不包含未确认的财报预测。
@@ -58,7 +69,7 @@ python scripts/feishu_digest.py
 | 研究 | arXiv 人工智能分类、Hugging Face 每日论文及博客 | 预印本和社区热度都不能证明结果已复现。 |
 | 技术讨论 | Hacker News、Lobsters、Techmeme、开发者博客 | Reddit、X 没有接入。聚合与同题报道不独立计为证据。 |
 
-[开源](https://haloerkay.github.io/personal_analysis/#github) 的数据来自 [GitHub Trending](https://github.com/trending)，按今日或本周入榜项目排序，排除部分敏感主题。星标是热度信号。项目简介来自 AI 编审稿或 Gemini 对仓库描述的概括，按仓库名和描述版本匹配。
+[开源](https://haloerkay.github.io/personal_analysis/#github) 的数据来自 [GitHub Trending](https://github.com/trending)，按今日或本周入榜项目排序，排除部分敏感主题。星标是热度信号。项目简介来自 AI 编审稿或模型对仓库描述的概括，按仓库名和描述版本匹配。
 
 
 本地检验可运行 python scripts/test_public.py。历史归档保留当时的信息，不把未获得原始证据的标题强行扩展为分析。

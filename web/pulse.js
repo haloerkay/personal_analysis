@@ -498,7 +498,7 @@ function show(s){
  const container=$('inside');container.replaceChildren();
  container.append(meta(s,false),el('h2','',s.title));
  const badges=el('div','ai-badges');
- badges.append(el('span','badge',s.kind==='镜像'?'社区镜像 · 请核验官网':s.kind+'来源'));
+ badges.append(el('span','badge',s.kind==='镜像'?'社区镜像':s.kind+'来源'));
  if(!s.analysis)badges.append(el('span','badge warn',s.kind==='监管'?'申报记录 · 未分析':'来源线索 · 待分析'));
  if(s.analysis)badges.append(el('span','badge ai',s.analysis.evidence_scope));
  container.append(badges);

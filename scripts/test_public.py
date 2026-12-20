@@ -351,6 +351,10 @@ sample = {"title":"企业发布季度业绩","summary":"公司收入增长20%","
 assert valid(sample, sample["quote"])
 assert not valid(dict(sample, impact="下季度增长90%"),sample["quote"])
 assert not valid(dict(sample,quote="Unrelated source material"),sample["quote"])
+assert not valid(dict(sample,impact="直接影响是收入上升，限制在于材料未提供更多细节。"),sample["quote"])
+assert not valid(dict(sample,impact="该产品的价格将上涨30%，带动营收。"),
+                 "Title\nRevenue grew by 20%\nUnrelated metric: 30%")
+assert valid(dict(sample,impact="这笔收入将在合同期内按月确认。"),sample["quote"])
 print("Short Chinese analysis, evidence gates and calendar tests passed.")
 
 assert len(feed["overview"]["bullets"]) == 4
@@ -398,6 +402,9 @@ assert not relevant(dict(event, source="ft_tech", orig_title="An OpenAI movie"),
 assert relevant(event, "focused")
 assert not relevant(dict(event, orig_title="普通代币空投"), "focused")
 assert relevant(dict(event, source="cnbc_tech", orig_title="Micron earnings"), "focused")
+assert not relevant(dict(event,source="wscn_articles",orig_title="利率与股市",raw_summary="撑不了多久。"),"focused")
+assert not relevant(dict(event,source="infoq_cn",orig_title="Agentic AI 供应商评估"),"focused")
+assert not relevant(dict(event,source="stratechery",orig_title="Sharp Tech on Video: OpenAI"),"weekly")
 
 env = dict(GEMINI_API_KEY="test", GEMINI_MODEL="primary", GEMINI_FALLBACK_MODEL="secondary",
            DEEPSEEK_API_KEY="fixture", DEEPSEEK_MAX_CALLS="1")
