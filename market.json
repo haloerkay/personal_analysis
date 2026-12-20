@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-20 07:50",
+  "updated": "2026-12-20 12:49",
   "items": [
     {
       "group": "us",
@@ -77,27 +77,27 @@
       "group": "crypto",
       "symbol": "BTC-USD",
       "label": "BTC",
-      "price": 47075.76,
-      "pct": 3.0,
-      "time": "12-20 07:50",
+      "price": 46444.03,
+      "pct": 1.62,
+      "time": "12-20 12:49",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "ETH-USD",
       "label": "ETH",
-      "price": 1564.91,
-      "pct": 3.31,
-      "time": "12-20 07:50",
+      "price": 1547.76,
+      "pct": 2.18,
+      "time": "12-20 12:49",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "SOL-USD",
       "label": "SOL",
-      "price": 60.35,
-      "pct": 4.6,
-      "time": "12-20 07:50",
+      "price": 59.38,
+      "pct": 2.92,
+      "time": "12-20 12:49",
       "source": "Yahoo Finance"
     },
     {
@@ -219,17 +219,17 @@
     }
   ],
   "fear_greed": {
-    "value": 12,
+    "value": 13,
     "label": "极度恐慌",
-    "time": "12-19 08:00",
+    "time": "12-20 08:00",
     "source": "Alternative.me"
   },
   "liquidity": {
-    "stablecoin_total_b": 280.96,
-    "usdt_b": 170.02,
-    "usdc_b": 69.3,
-    "eth_tvl_b": 33.06,
-    "sol_tvl_b": 4.09,
+    "stablecoin_total_b": 280.9,
+    "usdt_b": 170.0,
+    "usdc_b": 69.26,
+    "eth_tvl_b": 32.99,
+    "sol_tvl_b": 4.08,
     "flows": [
       {
         "coin": "BTC",
@@ -247,18 +247,18 @@
     "okx_funding": [
       {
         "symbol": "BTC",
-        "funding_pct": 0.0046,
-        "oi_usd_b": 1.49
+        "funding_pct": 0.0057,
+        "oi_usd_b": 1.47
       },
       {
         "symbol": "ETH",
-        "funding_pct": 0.0028,
-        "oi_usd_b": 1.12
+        "funding_pct": 0.0031,
+        "oi_usd_b": 1.11
       },
       {
         "symbol": "SOL",
-        "funding_pct": 0.0052,
-        "oi_usd_b": 0.17
+        "funding_pct": 0.0087,
+        "oi_usd_b": 0.16
       }
     ]
   },
