@@ -77,8 +77,8 @@
       "group": "crypto",
       "symbol": "BTC-USD",
       "label": "BTC",
-      "price": 47232.03,
-      "pct": 0.39,
+      "price": 47226.14,
+      "pct": 0.38,
       "time": "12-20 21:50",
       "source": "Yahoo Finance"
     },
@@ -86,8 +86,8 @@
       "group": "crypto",
       "symbol": "ETH-USD",
       "label": "ETH",
-      "price": 1568.87,
-      "pct": 0.35,
+      "price": 1568.34,
+      "pct": 0.32,
       "time": "12-20 21:50",
       "source": "Yahoo Finance"
     },
@@ -95,8 +95,8 @@
       "group": "crypto",
       "symbol": "SOL-USD",
       "label": "SOL",
-      "price": 61.27,
-      "pct": 1.64,
+      "price": 61.23,
+      "pct": 1.57,
       "time": "12-20 21:50",
       "source": "Yahoo Finance"
     },
