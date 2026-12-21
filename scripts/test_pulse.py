@@ -159,3 +159,6 @@ print("ETF history, temporary source failures and event migration passed.")
 
 assert not same_event(tokens("谷歌发布轻量模型 Gemini Helium"),tokens("GitHub Copilot 正式接入谷歌 Gemini Helium"))
 assert not same_event(tokens("Michael Saylor 谈比特币"),tokens("Michael Saylor 发布比特币消息"))
+
+assert not same_event(tokens("谷歌发布 Gemini Live"),tokens("谷歌发布 Gemini Helium"))
+assert same_event(tokens("谷歌发布 Gemini Helium"),tokens("Google launches Gemini Helium"))

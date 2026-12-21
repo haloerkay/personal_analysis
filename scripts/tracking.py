@@ -37,6 +37,12 @@ def same_event(a, b):
         return True
     if {"openai","lender","collateral"} <= common:
         return True
+    # A shared vendor and product family alone do not identify a release.
+    if "launch" in common:
+        names = common - {"launch","model","google","gemini","openai","gpt","anthropic","claude",
+                          "microsoft","nvidia","apple","meta","chip","bitcoin","open-source","price"}
+        if not names:
+            return False
     if ("integration" in a) != ("integration" in b):
         return False
     if not common & {"launch","integration","earnings","ipo","price","funding","open-source","export","control","invest","lender","collateral"}:
