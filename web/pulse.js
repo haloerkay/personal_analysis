@@ -160,18 +160,38 @@ function stockDetail(it){
  content.append(more);
  if(!$('detail').open)$('detail').showModal()
 }
+const monthLoads=new Map();
+async function monthRows(month){
+ const file=d.archive_months?.[month];
+ const expected=archiveIndex.filter(e=>e.date.startsWith(month)).reduce((n,e)=>n+(e.readable??0),0);
+ if(!file&&d.archive_months&&!expected)return [];
+ if(monthLoads.has(month))return monthLoads.get(month);
+ const promise=(async()=>{
+  const remote=RAW_BASE+'/archive/months/'+month+'.json?v='+encodeURIComponent(indexVersion);
+  const base=location.hostname==='127.0.0.1'?'https://haloerkay.github.io/personal_analysis/':'';
+  for(const url of file?[base+'months/'+file,remote]:[remote]){
+   try{
+    const res=await fetch(url);
+    if(!res.ok)continue;
+    const items=await res.json();
+    if(Array.isArray(items)&&items.length>=expected&&items.every(s=>s.time.startsWith(month)))return items
+   }catch{}
+  }
+  throw Error('incomplete month')
+ })();
+ monthLoads.set(month,promise);
+ try{return await promise}catch(e){monthLoads.delete(month);throw e}
+}
 async function searchArchive(){
  if(archiveBusy){archiveSearch=[];render();return}
  archiveBusy=true;archiveFailed=false;archiveSearch=[];render();
  const months=[...new Set(archiveIndex.map(x=>x.date.slice(0,7)))];
- const all=new Map();
+ const all=new Map(d.stories.map(s=>[s.id,s]));
  async function worker(){
   while(months.length){
    const key=months.shift();
    try{
-    const res=await fetch(RAW_BASE+'/archive/months/'+key+'.json?v='+encodeURIComponent(indexVersion));
-    if(!res.ok)throw Error('missing');
-    for(const row of await res.json()){
+    for(const row of await monthRows(key)){
      if(row.translated===false||!row.id)continue;
      if(!all.has(row.id)||row.time>all.get(row.id).time)all.set(row.id,row);
     }
@@ -407,7 +427,7 @@ if(isRemote){
 }
 
 async function loadArchiveIndex(){
- if(!isRemote)return;
+ if(!isRemote||d.archive_months)return;
  try{
   const resp=await fetch(`${RAW_BASE}/archive/index.json?t=${Math.floor(Date.now()/300000)}`,{cache:'no-store'});
   if(!resp.ok)return;
@@ -446,6 +466,13 @@ function feedRows(){
 async function loadDay(day,version){
  pendingDays.set(day,version);
  try{
+  if(d.archive_months){
+   const entry=archiveIndex.find(e=>e.date===day);
+   const stories=(await monthRows(day.slice(0,7))).filter(s=>s.time.startsWith(day)&&s.translated);
+   if(stories.length<entry.readable)throw Error('missing day');
+   if(pendingDays.get(day)===version)archiveCache.set(day,{version,stories});
+   return
+  }
   const res=await fetch(RAW_BASE+'/archive/'+day+'.json?v='+encodeURIComponent(version),{cache:'no-store'});
   if(!res.ok)throw Error('archive');
   const payload=await res.json();

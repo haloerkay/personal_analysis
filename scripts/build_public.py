@@ -1058,6 +1058,24 @@ def relevant(row, mode):
     return True
 
 
+def publish_months(archive, target, dates):
+    """Pin the readable monthly indexes to the same release as the website."""
+    target.mkdir(exist_ok=True)
+    files = {}
+    for month in sorted({entry["date"][:7] for entry in dates}):
+        source = archive / "months" / (month+".json")
+        if not source.exists() and not any(x["readable"] for x in dates if x["date"].startswith(month)):
+            continue
+        data = source.read_bytes()
+        name = month + "." + hashlib.sha256(data).hexdigest()[:16] + ".json"
+        (target / name).write_bytes(data)
+        files[month] = name
+    for old in target.glob("????-??.*.json"):
+        if old.name not in files.values():
+            old.unlink()
+    return files
+
+
 def main() -> None:
     now = datetime.now(CST)
     sources = [s for s in CONFIG["sources"] if s.get("enabled", True)
@@ -1223,6 +1241,7 @@ def main() -> None:
         "archive_dates": archive_dates,
     }
     OUT.mkdir(parents=True, exist_ok=True)
+    data["archive_months"] = publish_months(archive_out, OUT / "months", archive_dates)
     for filename in ("pulse.css", "pulse.js"):
         shutil.copyfile(ROOT / "web" / filename, OUT / filename)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")

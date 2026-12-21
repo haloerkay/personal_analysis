@@ -159,7 +159,7 @@ def archive_indexes(folder, dates):
         rows = json.loads((folder/(day+".json")).read_text())["stories"]
         for row in rows:
             if row.get("translated"):
-                months[day[:7]].append({k:row[k] for k in ("id","time","title","source","tickers","summary","kind","tags","category","url","event_id","analysis","first_report","hot","orig_title","coverage","timeline","correction","previous_summary","also_reported_by","translated") if k in row})
+                months[day[:7]].append({k:row[k] for k in ("id","time","title","source","tickers","summary","kind","tags","category","url","event_id","analysis","first_report","hot","facts_url","first_seen","revision","orig_title","coverage","timeline","correction","previous_summary","also_reported_by","translated") if k in row})
     target = folder / "months"
     target.mkdir(exist_ok=True)
     for month, rows in months.items():

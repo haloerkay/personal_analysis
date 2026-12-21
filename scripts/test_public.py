@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import tempfile
 from pathlib import Path
@@ -26,13 +27,24 @@ from analyze_public import (
 from feishu_digest import ROOT, SITE, build_card_payload, build_text, deliver
 
 directory = ROOT / "reports/live/pages"
-assert {p.name for p in directory.iterdir()} == {"feed.json", "feed.js", "pulse.css", "pulse.js", "index.html"}
+assert {p.name for p in directory.iterdir()} == {"feed.json", "feed.js", "pulse.css", "pulse.js", "index.html", "months"}
 assert not any(p.is_symlink() for p in directory.iterdir())
 
 raw = (directory / "feed.json").read_text(encoding="utf-8")
 assert (directory / "feed.js").read_text(encoding="utf-8") == "window.PULSE=" + raw + ";\n"
 
 feed = json.loads(raw)
+months = directory / "months"
+assert {x.name for x in months.iterdir()} == set(feed["archive_months"].values())
+for month,name in feed["archive_months"].items():
+    assert not (months/name).is_symlink()
+    payload = (months/name).read_bytes()
+    assert name == month+"."+hashlib.sha256(payload).hexdigest()[:16]+".json"
+    records = json.loads(payload)
+    assert all(s["translated"] and s["time"].startswith(month) and "raw_summary" not in s for s in records)
+    for date in feed["archive_dates"]:
+        if date["date"].startswith(month):
+            assert sum(s["time"].startswith(date["date"]) for s in records)==date["readable"]
 assert feed["stories"] and 1 <= len(feed["picks"]) <= 8
 assert sum(s["count"] for s in feed["sources"]) == len(feed["stories"])
 assert len({s["url"] for s in feed["stories"]}) == len(feed["stories"])
