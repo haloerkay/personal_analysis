@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory() as arch_tmp:
     saved_day = json.loads((ad / "2026-12-19.json").read_text(encoding="utf-8"))
     assert saved_day["stories"][0]["analysis"] is not None and saved_day["stories"][0]["title"] == "中文标题"
     idx_data = json.loads((ad / "index.json").read_text(encoding="utf-8"))
-    assert idx_data["dates"] == [{"date": "2026-12-19", "count": 1}]
+    assert idx_data["dates"][0]["count"] == 1 and idx_data["dates"][0]["readable"] == 1
 
 # Verify Chinese stories are NOT skipped, and HTTP 429 pauses remaining live calls while saving progress.
 with tempfile.TemporaryDirectory() as tmp:
@@ -364,7 +364,7 @@ assert len(feed["overview"]["bullets"]) == 4
 assert all(not i or i in feed["picks"] for i in feed["overview"]["ids"])
 assert "今日一页纸总览" in card_json
 assert "3 分钟速读" in (directory/"pulse.js").read_text(encoding="utf-8")
-assert 'data-view="future" role="tab" aria-controls="agenda">未来</button>' in index_html
+assert 'data-view="future" role="tab" aria-controls="agenda">日历</button>' in index_html
 assert index_html.index('id="agenda"') < index_html.index('class="body"')
 assert 'data-view="market" role="tab" aria-controls="marketPanel">市场</button>' in index_html
 assert index_html.index('id="marketPanel"') < index_html.index('class="body"')
@@ -411,7 +411,7 @@ assert not relevant(dict(event,source="stratechery",orig_title="Sharp Tech on Vi
 
 env = dict(GEMINI_API_KEY="test", GEMINI_MODEL="primary", GEMINI_FALLBACK_MODEL="secondary",
            DEEPSEEK_API_KEY="fixture", DEEPSEEK_MAX_CALLS="1")
-with patch.dict(os.environ, env), patch("analyze_public._call_gemini", side_effect=RateLimitError("429")) as gem, \
+with patch("analyze_public.reserve_paid", return_value=True), patch.dict(os.environ, env), patch("analyze_public._call_gemini", side_effect=RateLimitError("429")) as gem, \
         patch("analyze_public.urllib.request.urlopen") as send:
     send.return_value.__enter__.return_value.read.return_value = json.dumps(
         {"choices": [{"message": {"content": '{"ok":true}'}}]}).encode()

@@ -1,6 +1,7 @@
 """Short Chinese briefs: source-bound cache, batch generation and evidence gates."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from decimal import Decimal
 import json
 import os
 import re
@@ -89,6 +90,8 @@ def rank(row, now):
         score -= 45
     if row.get('kind')=='研究' and row['source'] in ('arxiv_ai','hf_papers'):
         score -= 3
+    if row.get("carried"):
+        score -= 32
     return score - age*.44 + (3 if row.get('also_reported_by') else 0)
 
 
@@ -123,12 +126,99 @@ def numbers(text):
     return set(re.findall(r'[+-]?\d+(?:\.\d+)?%?', text.replace(',', '').replace('％','%')))
 
 
+MONTH_PATTERN = r"\b(" + "|".join(MONTHS) + r")\b\.?"
+DATE_AFTER = re.compile(MONTH_PATTERN + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
+DATE_BEFORE = re.compile(r"\b(\d{1,2})\s+" + MONTH_PATTERN, re.I)
+SCALES = {"千": 1000, "万": 10000, "百万": 10**6, "千万": 10**7, "亿": 10**8, "万亿": 10**12,
+          "thousand": 1000, "million": 10**6, "billion": 10**9, "trillion": 10**12,
+          "bn": 10**9, "mn": 10**6}
+CURRENCIES = {"$": "USD", "美元": "USD", "元": "CNY", "人民币": "CNY", "¥": "CNY",
+              "欧元": "EUR", "€": "EUR", "英镑": "GBP", "£": "GBP", "港元": "HKD", "港币": "HKD"}
+CURRENCY = r"美元|人民币|欧元|英镑|港元|港币|元|USD|CNY|EUR|GBP|HKD|[$¥€£]"
+QUANTITY = re.compile(
+    rf"(?P<currency>{CURRENCY})?\s*(?P<sign>[+-]?)(?P<num>\d+(?:\.\d+)?)"
+    r"(?:\s*(?P<scale>万亿|千万|百万|千|万|亿|(?:thousand|million|billion|trillion|bn|mn)\b))?"
+    rf"(?:\s*(?P<unit>个百分点|percentage points?|percent\b|%|{CURRENCY}|月|日))?", re.I)
+DIRECTION = re.compile(r"(下降|下滑|下跌|减少|下调|缩水|跌|fell|fall\w*|drop\w*|down|declin\w*|decreas\w*|slid)"
+                       r"|(增长|上升|上涨|增加|提高|上调|涨|grew|growth|rose|up|rising|gain\w*|increas\w*)", re.I)
+
+
+def normalize_dates(text):
+    text = DATE_AFTER.sub(lambda m: MONTHS[m[1].lower()]+"月"+m[2]+"日", text)
+    return DATE_BEFORE.sub(lambda m: MONTHS[m[2].lower()]+"月"+m[1]+"日", text)
+
+
 def title_numbers(text):
-    # Allow translating English month names like "December 19" into "12月19日".
-    found = numbers(text)
-    for m in re.findall(r'\b(' + '|'.join(MONTHS) + r')\b', text, re.I):
-        found.add(MONTHS[m.lower()])
-    return found
+    return numbers(normalize_dates(text))
+
+
+METRICS = {
+    "margin": r"毛利率|gross margin",
+    "revenue": r"营收|收入|revenue|sales",
+    "net": r"净利(?:润)?|net (?:income|profit|earnings)",
+    "profit": r"利润|profit|earnings",
+    "eps": r"每股收益|每股盈利|\beps\b|earnings per share",
+    "capex": r"资本开支|资本支出|capex|capital expenditure",
+    "share": r"市占率|市场份额|market share",
+}
+PERIODS = {"yoy":r"同比|year.over.year|\byoy\b", "qoq":r"环比|quarter.over.quarter|\bqoq\b"}
+SUBJECTS = {"nvda":r"英伟达|nvidia|nvda", "amd":r"\bamd\b|超威半导体",
+            "mu":r"美光|micron", "tsm":r"台积电|tsmc", "meta":r"\bmeta\b",
+            "google":r"谷歌|google|alphabet", "openai":r"openai", "anthropic":r"anthropic"}
+OUTLOOK = re.compile(r"预计|预期|预测|指引|有望|料将|forecast|outlook|expects?|estimat|guidance|projected", re.I)
+
+
+def nearest(text, options):
+    hits = [(m.end(),len(m[0]),key) for key, pattern in options.items()
+            for m in re.finditer(pattern,text,re.I)]
+    return max(hits)[2] if hits else ""
+
+
+def attributes(text, pos):
+    sentence = re.split(r"[。；;\n]|(?<!\d)\.\s",text[:pos])[-1][-160:]
+    clause = re.split(r"[,，%]",sentence)[-1]
+    metric = nearest(clause, METRICS) or nearest(sentence, METRICS)
+    return metric, nearest(sentence,SUBJECTS), nearest(clause,PERIODS), bool(OUTLOOK.search(sentence))
+
+
+def quantities(text):
+    text = re.sub(r"(?<=\d),(?=\d{3}\b|\d{3}[^\d])", "", normalize_dates(text).replace("％", "%"))
+    for match in QUANTITY.finditer(text):
+        currency = match["currency"] or ""
+        unit = (match["unit"] or "").lower()
+        if unit in ("%", "percent"):
+            unit = "%"
+        elif unit.startswith("percentage point"):
+            unit = "个百分点"
+        elif currency or unit:
+            symbol = unit or currency
+            unit = CURRENCIES.get(symbol, symbol.upper())
+        direction = {"-": -1, "+": 1}.get(match["sign"], 0)
+        if not direction and unit in ("%", "个百分点", "USD", "EUR", "CNY", "HKD", "GBP"):
+            context = re.split(r"[,，。;；\n%]", text[:match.start()])[-1][-30:]
+            moves = list(DIRECTION.finditer(context))
+            if moves:
+                direction = -1 if moves[-1][1] else 1
+        attrs = attributes(text, match.start()) if unit and unit not in ("月","日") else None
+        yield Decimal(match["num"]) * SCALES.get((match["scale"] or "").lower(), 1), unit, direction, attrs
+
+
+def supported_numbers(text, evidence):
+    facts = list(quantities(evidence))
+    for value, unit, direction, attrs in quantities(text):
+        for v, u, d, source in facts:
+            if (value, unit) != (v, u) or (direction and direction != d) or (not direction and d < 0):
+                continue
+            if attrs:
+                metric, subject, period, forecast = attrs
+                if metric and metric != source[0] or subject and source[1] and subject != source[1]:
+                    continue
+                if period and period != source[2] or source[3] != forecast:
+                    continue
+            break
+        else:
+            return False
+    return True
 
 
 BOILERPLATE = re.compile(
@@ -152,8 +242,6 @@ def valid(output, evidence):
             return False
         if re.search(r'https?:|[\n<>]|@all|[\[\]]', s, re.I) or any(x in s for x in BANNED_HYPE):
             return False
-        if numbers(s)-numbers(evidence):
-            return False
     if not publishable(output):
         return False
     headline = evidence.split("\n", 1)[0]
@@ -165,7 +253,7 @@ def valid(output, evidence):
         return False
     quote = output.get("quote")
     return (isinstance(quote,str) and 12<=len(quote.strip())<=550 and quote.strip() in evidence
-            and all(numbers(output[k]) <= numbers(quote + " " + evidence.split("\n",1)[0])
+            and all(supported_numbers(output[k], quote + "\n" + headline)
                     for k in ("title", "summary", "impact")))
 
 
@@ -321,7 +409,7 @@ def prepare(rows, now, ua, max_calls, router=None):
         translate_external_hot(batch, persist_cache=True, router=router)
         for r in batch:
             title = r.pop("title_zh", "")
-            if title and not numbers(title)-title_numbers(r["orig_title"]):
+            if title and supported_numbers(title, r["orig_title"]):
                 r.update(title=title, translated=True, summary="详见来源原文。")
     for r in rows:
         if r.get("analysis"):
@@ -330,7 +418,12 @@ def prepare(rows, now, ua, max_calls, router=None):
                  and not re.search(r"/member/|/premium/", r["url"])
                  and (r["kind"]!="监管" or r.get("facts_url"))]
     recent = [r for r in available if now-datetime.fromisoformat(r["time"]) < timedelta(hours=48)]
-    picks = balanced(recent + [r for r in available if r not in recent], 8)
+    fresh = [r for r in recent if not r.get("carried")]
+    pool = fresh or recent or available[:3]
+    unique = {}
+    for r in pool:
+        unique.setdefault(r.get("event_id",r["id"]),r)
+    picks = balanced(list(unique.values()), 8)
     print(f"AI requests={router.calls-start} generated={done} cached={hits} eligible={len(available)}")
     return picks
 

@@ -29,6 +29,13 @@ jobs:
       - name: Validate actual cron expressions and delivery windows
         run: python scripts/test_slots.py
 
+      - name: Check archive history, evidence, paid budget and MCP protocol offline
+        run: |
+          python scripts/test_pulse.py
+          node --check web/pulse.js
+          node --check scripts/private.js
+          node scripts/test_archive.mjs
+
       - name: Check Apps Script dispatch with mock responses
         run: node scripts/test_gas.mjs
 

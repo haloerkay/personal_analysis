@@ -17,6 +17,12 @@ from datetime import datetime
 from common import CST
 
 YAHOO_SYMBOLS = [
+    ("global", "GC=F", "黄金期货"),
+    ("global", "SI=F", "白银期货"),
+    ("global", "CL=F", "WTI 原油期货"),
+    ("global", "DX-Y.NYB", "美元指数"),
+    ("global", "^TNX", "美债 10 年收益率 (%)"),
+    ("global", "CNY=X", "美元 / 人民币"),
     ("us", "^NDX", "纳指100"),
     ("us", "^GSPC", "标普500"),
     ("us", "^ICESEMIT", "纽约半导体总回报"),
@@ -47,7 +53,7 @@ FNG_ZH = {
 
 def _fetch_yahoo_one(item: tuple[str, str, str]) -> dict | None:
     group, symbol, label = item
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range=5d&interval=1d"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range=1mo&interval=1d"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 personal-analysis/0.1"})
         with urllib.request.urlopen(req, timeout=8) as resp:
@@ -82,7 +88,8 @@ def _fetch_yahoo_one(item: tuple[str, str, str]) -> dict | None:
             "group": group,
             "symbol": symbol,
             "label": label,
-            "price": round(price_f, 2),
+            "trend": [round(c,4) for c in closes[-7:]],
+            "price": round(price_f, 4 if symbol=="CNY=X" else 2),
             "pct": round(pct, 2) if pct is not None else None,
             "time": ts_str,
             "source": "Yahoo Finance",

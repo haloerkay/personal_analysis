@@ -2,6 +2,10 @@ name: Pulse public brief
 on:
   workflow_dispatch:
     inputs:
+      recover_run:
+        description: Optional failed or backup run ID for missing archive rows
+        type: string
+        default: ''
       expected_issue:
         description: Internal catch-up target, empty for an ordinary manual run
         type: string
@@ -11,7 +15,7 @@ on:
         type: boolean
         default: false
       skip_if_pushed_recently:
-        description: Only send the current undelivered morning/evening edition
+        description: Require expected_issue (YYYY-MM-DD-am or YYYY-MM-DD-pm)
         type: boolean
         default: false
   schedule:
@@ -37,6 +41,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -50,6 +55,8 @@ jobs:
         id: pulse_data
         env:
           GH_TOKEN: ${{ github.token }}
+          FEISHU_ENABLED: ${{ vars.FEISHU_ENABLED }}
+          HAS_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK != '' }}
           PLAN_MODE: build
           EXPECTED: ${{ inputs.expected_issue }}
           SEND: ${{ inputs.send_feishu }}
@@ -60,7 +67,23 @@ jobs:
           REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           rm -rf /tmp/pulse-data
           git clone --depth 1 --branch pulse-data "$REMOTE" /tmp/pulse-data
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python3 scripts/slots.py
+      - name: Recover missing records from a trusted main branch archive
+        if: inputs.recover_run != '' && steps.pulse_data.outputs.skip_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.recover_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.head_branch,.path,.head_repository.full_name] | join(" ")' | grep -Fx "main .github/workflows/public-brief.yml $GITHUB_REPOSITORY"
+          gh run download "$RUN" -p 'pulse-archive-*' -D /tmp/pulse-restore
+          backup=$(find /tmp/pulse-restore -name index.json -type f | sort | tail -1)
+          test -n "$backup"
+          python3 scripts/recover_archive.py /tmp/pulse-data/archive --backup "$(dirname "$backup")"
+          bash scripts/sync_state.sh "chore: restore missing archive entries" archive
       - name: Restore persistent AI analysis cache
         if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/cache/restore@v4
@@ -78,6 +101,8 @@ jobs:
           ARCHIVE_OUT: /tmp/pulse-data/archive
           MARKET_OUT: /tmp/pulse-data/market.json
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          PULSE_BUDGET_REPO: /tmp/pulse-data
+          DEEPSEEK_DAILY_CALLS: ${{ vars.DEEPSEEK_DAILY_CALLS || '30' }}
           DEEPSEEK_MAX_CALLS: ${{ vars.DEEPSEEK_MAX_CALLS || '10' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-helium' }}
@@ -93,30 +118,25 @@ jobs:
           path: .cache/ai-analysis-cache.json
           key: ai-analysis-cache-${{ github.run_id }}-${{ github.run_attempt }}
       - if: steps.pulse_data.outputs.skip_run != 'true'
-        run: node --check web/pulse.js && python3 scripts/test_public.py
-      - name: Push updated archive & market snapshot to pulse-data branch
-        if: steps.pulse_data.outputs.skip_run != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          [ -d /tmp/pulse-data/archive ] && git -C /tmp/pulse-data add archive
-          [ -f /tmp/pulse-data/market.json ] && git -C /tmp/pulse-data add market.json
-          if git -C /tmp/pulse-data diff --cached --quiet; then
-            echo "No pulse-data changes."
-            exit 0
-          fi
-          git -C /tmp/pulse-data commit -m "chore(archive): sync daily news archive and market snapshot"
-          for attempt in 1 2 3; do
-            if git -C /tmp/pulse-data push -u origin pulse-data; then
-              exit 0
-            fi
-            git -C /tmp/pulse-data pull --rebase -X ours origin pulse-data || { git -C /tmp/pulse-data rebase --abort || true; }
-            sleep 3
-          done
-          echo "::warning::Archive sync failed after three attempts"
+          node --check web/pulse.js
+          python3 scripts/test_public.py
+          python3 scripts/recover_archive.py /tmp/pulse-data/archive
+      - name: Push archive before deploy
+        id: archive
+        if: steps.pulse_data.outputs.skip_run != 'true'
+        run: |
+          files=(archive)
+          if [ -f /tmp/pulse-data/market.json ]; then files+=(market.json); fi
+          bash scripts/sync_state.sh "chore: archive validated news" "${files[@]}"
+      - name: Save recoverable archive on failure and daily backup
+        if: always() && (steps.archive.outcome == 'failure' || (steps.archive.outcome == 'success' && endsWith(steps.pulse_data.outputs.slot, '-am')))
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: pulse-archive-${{ github.run_attempt }}
+          path: /tmp/pulse-data/archive
+          retention-days: 30
       - if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/upload-pages-artifact@v4
         with:
@@ -125,51 +145,33 @@ jobs:
         id: pages
         if: steps.pulse_data.outputs.skip_run != 'true'
         uses: actions/deploy-pages@v4
-      - name: Send Feishu only for a valid delivery
-        id: delivery
-        if: steps.pages.outcome == 'success' && steps.pulse_data.outputs.deliver == 'true'
+      - name: Persist successful web publication before delivery
+        if: steps.pages.outcome == 'success'
         env:
-          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
-          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
-          DEDUP_PUSH: ${{ github.event_name == 'schedule' || inputs.skip_if_pushed_recently || inputs.expected_issue != '' }}
-          SLOT: ${{ steps.pulse_data.outputs.slot }}
-        run: |
-          set -euo pipefail
-          if [ "$DEDUP_PUSH" = true ] && [ "$(python3 scripts/slots.py)" != "$SLOT" ]; then
-            echo "Delivery window closed, website updated only."
-            exit 0
-          fi
-          test -n "$FEISHU_WEBHOOK" || { echo "::error::Missing Feishu webhook"; exit 1; }
-          python3 scripts/feishu_digest.py --send
-          if [ "$DEDUP_PUSH" = true ]; then
-            printf '%s\n' "$SLOT" > /tmp/pulse-data/last-feishu-slot.txt
-            date +%s > /tmp/pulse-data/last-feishu-push.txt
-            echo "sent=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Persist confirmed website and delivery markers
-        if: always() && steps.pages.outcome == 'success'
-        env:
-          SENT: ${{ steps.delivery.outputs.sent }}
-          SLOT: ${{ steps.pulse_data.outputs.slot }}
+          EDITION: ${{ steps.pulse_data.outputs.edition }}
         run: |
           set -euo pipefail
           python3 -c 'import datetime,json;print(int(datetime.datetime.fromisoformat(json.load(open("reports/live/pages/feed.json"))["generated"]).timestamp()))' > /tmp/pulse-data/last-pages-build.txt
-          cd /tmp/pulse-data
-          git add last-pages-build.txt
-          if [ "$SENT" = true ]; then
-            git add last-feishu-slot.txt last-feishu-push.txt
+          files=(last-pages-build.txt)
+          if [ "$EDITION" = true ]; then
+            python3 scripts/publication.py
+            files+=(editions)
           fi
-          git diff --cached --quiet && exit 0
-          git commit -m "chore: pages published, Feishu sent=${SENT:-false} $SLOT"
-          for attempt in 1 2 3; do
-            if git push origin pulse-data; then exit 0; fi
-            git pull --rebase -X ours origin pulse-data || { git rebase --abort || true; }
-            sleep 3
-          done
-          echo "::error::Failed to persist publication markers"
-          exit 1
+          bash scripts/sync_state.sh "chore: record published Pages edition" "${files[@]}"
+      - name: Send Feishu only for a valid delivery
+        if: success() && steps.pages.outcome == 'success' && steps.pulse_data.outputs.deliver == 'true'
+        env:
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+          EDITION: ${{ steps.pulse_data.outputs.edition }}
+        run: |
+          if [ "$EDITION" = true ]; then
+            python3 scripts/delivery.py
+          else
+            python3 scripts/feishu_digest.py --send
+          fi
       - name: Notify Feishu on scheduled/watchdog failure
-        if: failure() && (github.event_name == 'schedule' || inputs.skip_if_pushed_recently)
+        if: failure() && vars.FEISHU_ENABLED != 'false' && (github.event_name == 'schedule' || inputs.skip_if_pushed_recently)
         env:
           FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
           FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}

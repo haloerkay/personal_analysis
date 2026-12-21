@@ -171,6 +171,10 @@ def build_text(data: dict) -> str:
     return "\n".join(lines)
 
 
+class Rejected(SystemExit):
+    """Explicit rejection, safe to retry after correcting configuration."""
+
+
 def deliver(payload: dict) -> None:
     endpoint = os.getenv("FEISHU_WEBHOOK", "").strip()
     if not endpoint:
@@ -202,8 +206,10 @@ def deliver(payload: dict) -> None:
         msg = result.get("msg", result.get("StatusMessage", ""))
     except Exception:
         raise SystemExit("Feishu delivery unconfirmed. Check the group before retrying.") from None
+    if code is None:
+        raise SystemExit("Missing Feishu receipt")
     if str(code) != "0":
-        raise SystemExit(f"Feishu rejected delivery (code={code}, msg={msg}). Check keyword/signature/IP limits.")
+        raise Rejected(f"Feishu rejected delivery (code={code}, msg={msg}). Check keyword/signature/IP limits.")
     print("Feishu API accepted the Chinese interactive card digest.")
 
 

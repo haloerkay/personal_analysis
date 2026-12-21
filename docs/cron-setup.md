@@ -63,7 +63,13 @@ GitHub Actions 提供基础调度。外部巡检须在 Google 账号中另行授
 
 若使用普通 HTTP 定时器直接调 GitHub API：
 - **每小时行情（`:05`）**：`POST https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/market-hourly.yml/dispatches`，Body：`{"ref":"main"}`
-- **早晚简报（`07:20` / `19:50 Asia/Shanghai`）**：`POST https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/public-brief.yml/dispatches`，Body：`{"ref":"main","inputs":{"send_feishu":"true","skip_if_pushed_recently":"true"}}`
+- **早晚简报（`07:20` / `19:50 Asia/Shanghai`）**：`POST https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/public-brief.yml/dispatches`，Body：`{"ref":"main","inputs":{"expected_issue":"YYYY-MM-DD-am","send_feishu":"true","skip_if_pushed_recently":"true"}}`
 - **Headers**：`Authorization: Bearer <PAT>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、`Content-Type: application/json`
 
-> 启用方案 A/B/C 后，保留仓库内备份 `on.schedule` 即可；`last-feishu-slot.txt` 会保证同一早/晚时段最多推送 **1 次**。
+外部定时器按原计划的北京时间生成实际日期，早报以 `-am` 结尾，晚报以 `-pm` 结尾。不能生成日期的定时器仅用于行情或网页，网页请求使用 `expected_issue=hourly` 和 `send_feishu=false`。若接口接收成功但记录写入失败，重试仍可能重复。
+
+## 暂停飞书与恢复
+
+仓库 Actions 变量、Apps Script 脚本属性及已启用的 Worker 变量统一设为 `FEISHU_ENABLED=false`。停发时早晚版仍按计划上线，巡检以对应的网页期次快照判断是否需补更。外部巡检器各自的异常告警 Webhook 单独管理。恢复时设为 `true` 并确认密钥可用，仍在窗口内的未发送期次可能补发。
+
+未设置开关时按是否配置 Webhook 判断。缺少密钥时 GitHub 工作流提示警告，仅发布网页，不会记录虚假发送标记。外部巡检器无法读取 GitHub Secret，停发时须同步设置开关，避免空跑。修改仓库文件不会自动更新 Apps Script 或 Worker 的部署。

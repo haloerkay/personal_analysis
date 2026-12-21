@@ -1,0 +1,79 @@
+"""Loopback-only preview. Never included in the GitHub Pages artifact."""
+import argparse
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen
+import ssl
+
+from jin10 import Jin10, ToolError
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+PUBLIC = "https://haloerkay.github.io/personal_analysis/feed.json"
+
+
+def load_feed():
+    context = ssl.create_default_context()
+    if not ssl.get_default_verify_paths().cafile and Path("/etc/ssl/cert.pem").is_file():
+        context.load_verify_locations("/etc/ssl/cert.pem")
+    try:
+        with urlopen(PUBLIC, timeout=10, context=context) as reply:
+            return json.loads(reply.read())
+    except (OSError, ValueError):
+        return json.loads((ROOT / "reports/live/pages/feed.json").read_text())
+
+
+class Preview(BaseHTTPRequestHandler):
+    def reply(self, mime, data, status=200):
+        body = data.encode("utf8")
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'; script-src 'self'; object-src 'none'")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+            return self.send_error(403)
+        path = urlsplit(self.path).path
+        if path in ("/", "/index.html"):
+            html = (WEB / "index.html").read_text().replace(
+                "</head>", '<script defer src="private.js"></script></head>')
+            return self.reply("text/html", html)
+        if path in ("/pulse.js", "/pulse.css"):
+            return self.reply("text/css" if path.endswith(".css") else "text/javascript", (WEB / path[1:]).read_text())
+        if path == "/private.js":
+            return self.reply("text/javascript", Path(__file__).with_name("private.js").read_text())
+        if path == "/feed.js":
+            return self.reply("text/javascript", "window.PULSE=" + self.server.feed + ";")
+        if path == "/feed.json":
+            return self.reply("application/json", self.server.feed)
+        if path in ("/list_flash", "/list_calendar", "/list_news"):
+            if self.headers.get("X-Pulse") != "private" or self.headers.get("Sec-Fetch-Site") != "same-origin":
+                return self.send_error(403)
+            try:
+                data = Jin10().call(path[1:])
+            except ToolError as exc:
+                return self.reply("application/json", json.dumps({"error": str(exc)}), 422)
+            except (OSError, ValueError, KeyError, RuntimeError):
+                return self.reply("application/json", '{"error":"金十连接失败，请检查配置或稍后再试"}', 503)
+            return self.reply("application/json", json.dumps(data))
+        self.send_error(404)
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Preview) as server:
+        server.feed = json.dumps(load_feed())
+        print(f"Pulse private preview http://127.0.0.1:{server.server_port}/", flush=True)
+        server.serve_forever()

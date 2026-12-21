@@ -33,6 +33,7 @@ const CST_OFFSET_MS = 8 * 60 * 60 * 1000;
 function getConfig_() {
   const props = PropertiesService.getScriptProperties();
   return {
+    pushEnabled: (props.getProperty("FEISHU_ENABLED") || "true").toLowerCase() !== "false",
     repo: (props.getProperty("GITHUB_REPO") || "haloerkay/personal_analysis").trim(),
     ref: (props.getProperty("GITHUB_REF") || "main").trim(),
     token: (props.getProperty("GH_DISPATCH_TOKEN") || "").trim(),
@@ -242,7 +243,7 @@ function runChecks_() {
     return cachedBriefRuns;
   }
 
-  const slot = resolveExpectedSlot_(nowMs);
+  const slot = cfg.pushEnabled ? resolveExpectedSlot_(nowMs) : null;
   if (slot) {
     try {
       const rawSlot = readPulseDataFile_(cfg, "last-feishu-slot.txt");

@@ -201,7 +201,7 @@ export async function dispatchWorkflow(env, target, fetchImpl = fetch) {
     2
   );
 
-  if (resp.status !== 204) {
+  if (![200, 204].includes(resp.status)) {
     const body = await resp.text().catch(() => "");
     throw new Error(`GitHub dispatch ${target.workflow} failed: HTTP ${resp.status} ${body.slice(0, 200)}`);
   }
@@ -281,7 +281,7 @@ export async function runWatchdog(env, options = {}) {
     return cachedBriefRuns;
   };
 
-  const expectedSlot = resolveExpectedBriefSlot(nowMs);
+  const expectedSlot = String(env.FEISHU_ENABLED).toLowerCase() === "false" ? null : resolveExpectedBriefSlot(nowMs);
   if (expectedSlot) {
     try {
       const rawSlot = await readPulseDataFile(repo, "last-feishu-slot.txt", token, fetchImpl);
@@ -302,6 +302,7 @@ export async function runWatchdog(env, options = {}) {
             {
               workflow: BRIEF_WORKFLOW,
               inputs: {
+                expected_issue: expectedSlot,
                 send_feishu: "true",
                 skip_if_pushed_recently: "true",
               },
@@ -336,6 +337,7 @@ export async function runWatchdog(env, options = {}) {
               {
                 workflow: BRIEF_WORKFLOW,
                 inputs: {
+                  expected_issue: "hourly",
                   send_feishu: "false",
                   skip_if_pushed_recently: "false",
                 },

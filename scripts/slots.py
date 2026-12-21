@@ -24,6 +24,12 @@ def slot(now, schedule=""):
 
 def pending_push(now, state, schedule=""):
     issue = slot(now, schedule)
+    receipt = state.get("receipt", {})
+    if issue and receipt.get("slot") == issue:
+        if receipt["status"] != "rejected" or now.timestamp() - receipt["time"] < 900:
+            return ""
+    if state.get("disabled"):
+        return "" if issue == state.get("published") else issue
     if not issue or issue != state.get("last-feishu-slot"):
         return issue
     # Old pre-dawn pushes claimed the wrong issue. Unknown timestamps fail closed.
@@ -47,6 +53,8 @@ def pending_web(now, state):
 
 def decide(now, state, cron="", expected="", dedup=False, send=False):
     """Return (skip, issue label for the site, deliver, reason)."""
+    enabled = not state.get("disabled")
+    send = enabled and send
     if expected == "probe-web-check":
         return True, "", False, "Google Apps Script dispatch verified"
     if expected == "hourly":
@@ -61,8 +69,8 @@ def decide(now, state, cron="", expected="", dedup=False, send=False):
         return not pending_web(now, state), "", False, "web-only"
     if cron or dedup:
         issue = pending_push(now, state, cron)
-        return not issue, issue, bool(issue and (cron or send)), "scheduled delivery"
-    return False, slot(now), send, "manual"
+        return not issue, issue, bool(enabled and issue and (cron or send)), "scheduled delivery"
+    return False, slot(now) if send else "", send, "manual"
 
 
 def main():
@@ -72,16 +80,29 @@ def main():
     for key in ("last-feishu-slot", "last-feishu-push", "last-pages-build"):
         path = root / (key + ".txt")
         state[key] = path.read_text().strip() if path.exists() else ""
+    if (root/"delivery.json").exists():
+        state["receipt"] = json.loads((root/"delivery.json").read_text())
     mode = os.getenv("PLAN_MODE")
+    setting = os.getenv("FEISHU_ENABLED", "").strip().lower()
+    missing = os.getenv("HAS_WEBHOOK") == "false"
+    state["disabled"] = setting in ("false", "0", "off") or missing
+    if missing and setting not in ("false", "0", "off"):
+        print("::warning::No Feishu webhook. Website editions only.")
+    current = slot(now)
+    if current and (root / "editions" / (current + ".json")).exists():
+        state["published"] = current
     if mode == "watch":
         # Prefer a missing brief over an optional website refresh.
         due = pending_push(now, state) or pending_web(now, state)
-        result = {"due": due, "send": bool(due and "-web-" not in due)}
+        result = {"due": due, "send": bool(not state["disabled"] and due and "-web-" not in due)}
     elif mode == "build":
+        if os.getenv("DEDUP_PUSH") == "true" and not (os.getenv("EXPECTED") or os.getenv("CRON_EXPR")):
+            raise SystemExit("Automatic requests require expected_issue or cron")
         skip, issue, send, reason = decide(
             now, state, os.getenv("CRON_EXPR", ""), os.getenv("EXPECTED", ""),
             os.getenv("DEDUP_PUSH") == "true", os.getenv("SEND") == "true")
-        result = {"skip_run": skip, "slot": issue, "deliver": send, "reason": reason}
+        snapshot = bool(issue and (os.getenv("EXPECTED") or os.getenv("CRON_EXPR")))
+        result = {"edition": snapshot, "skip_run": skip, "slot": issue, "deliver": send, "reason": reason}
     else:
         print(slot(now, os.getenv("CRON_EXPR", "")))
         return

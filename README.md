@@ -2,6 +2,8 @@
 
 [Pulse 科技与市场简报](https://haloerkay.github.io/personal_analysis/) · [飞书配置与网页部署](docs/pulse.md)
 
+[五栏导航与历史归档](docs/pulse.md#五栏导航与历史数据) · [金十数据本机模式](docs/pulse.md#金十数据本机模式) · [改进方案](docs/pulse-improvement-plan.md)
+
 公开版通过 GitHub Actions 调度，早晚报计划于北京时间 07:23 和 19:53 启动，发布后按配置发送飞书卡片。精选提供核心事实与 AI 简析，另有未来七天重要日历、科技股行情和加密 ETF 资金流。网页使用公开订阅源，与各应用里的私人 AI 定时报告独立。行情任务同时检查漏发和漏更，详见[定时更新与补跑](docs/cron-setup.md)。
 
 > **公开仓库隐私提示**：本仓库当前为 **PUBLIC**（公开）仓库，仅包含**通用方案、提示词模板、公开信源配置、采集与发布脚本、测试和独立的公开仓位观察器**。请勿在此仓库提交任何个人持仓、实盘成交、API Key、Webhook URL、私有偏好或本机路径；如需保存个人复盘、私有交易员参数或 Obsidian 私人笔记，请另建 **Private** 仓库或放入已被 `.gitignore` 忽略的 `local/` 目录。
@@ -92,7 +94,7 @@ personal_analysis/
 ├── scripts/                     # 零依赖 Python 工具（校验、离线验收、RSS/Atom 采集、探活、生成 HTML）
 ├── workers/                     # Phase 2 Cloudflare Workers + D1 骨架（默认尚未部署）
 ├── knowledge/                   # 通用公开知识库模板与 7 天试运行记录表
-└── .github/workflows/           # 只读 contents: read、无密钥、默认手动触发的工作流
+└── .github/workflows/           # 离线校验、RSS 采集、定时简报与行情发布工作流
 ```
 
 ---

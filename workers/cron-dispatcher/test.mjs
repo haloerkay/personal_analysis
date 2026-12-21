@@ -82,6 +82,7 @@ assert.equal(
   assert.equal(dispatched.length, 2);
   assert.ok(dispatched[0].url.includes("market-hourly.yml/dispatches"));
   assert.ok(dispatched[1].url.includes("public-brief.yml/dispatches"));
+  assert.equal(dispatched[1].body.inputs.expected_issue, "2026-12-20-pm");
   assert.equal(dispatched[1].body.inputs.send_feishu, "true");
   assert.equal(dispatched[1].body.inputs.skip_if_pushed_recently, "true");
 }
@@ -111,6 +112,7 @@ assert.equal(
   assert.equal(res.ok, true);
   assert.equal(dispatched.length, 1);
   assert.ok(dispatched[0].url.includes("public-brief.yml/dispatches"));
+  assert.equal(dispatched[0].body.inputs.expected_issue, "hourly");
   assert.equal(dispatched[0].body.inputs.send_feishu, "false");
   assert.equal(dispatched[0].body.inputs.skip_if_pushed_recently, "false");
 }

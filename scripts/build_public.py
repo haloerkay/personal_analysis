@@ -29,6 +29,8 @@ from events import calendar
 from trending import trending
 from discovery import collect as collect_discovery
 from brief import prepare, speed_read
+from tracking import tokens, same_event, link_events, enrich, save_version, archive_indexes, market_history
+from publication import write_json, compare_edition, history
 from analyze_public import PublicModels, translate_external_hot
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
 from market_snapshot import fetch_market_snapshot, STOCKS, WATCH
@@ -527,7 +529,8 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
     )
     kept: list[dict] = []
     seen_ids: set[str] = set()
-    seen_norm_titles: set[str] = set()
+    seen_norm_titles = {}
+    concepts = {}
     sig_index: dict[str, dict] = {}
     counts: Counter[str] = Counter()
     fallback_counts: Counter[str] = Counter()
@@ -535,10 +538,11 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
 
     for row in ordered:
         norm_title = re.sub(r"\W+", "", row["orig_title"].casefold())
-        if row["id"] in seen_ids or norm_title in seen_norm_titles:
+        if row["id"] in seen_ids:
             continue
 
-        matched_target: dict | None = None
+        matched_target = seen_norm_titles.get(norm_title)
+        keys = tokens(row["orig_title"])
         row_ts = datetime.fromisoformat(row["time"])
 
         sig = _event_cluster_key(f"{row['source_name']} {row['orig_title']}")
@@ -553,6 +557,9 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
             for target in kept:
                 if abs((datetime.fromisoformat(target["time"]) - row_ts).total_seconds()) > 24 * 3600:
                     continue
+                if same_event(keys, concepts[target["id"]]):
+                    matched_target = target
+                    break
                 if len(t_tokens) >= 4:
                     k_tokens = _title_tokens(target["orig_title"])
                     if len(k_tokens) >= 4:
@@ -570,6 +577,9 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
 
         if matched_target is not None:
             src_label = row["source_name"]
+            matched_target.setdefault("coverage",[]).append({
+                "id": row["id"], "url":row["url"], "time":row["time"], "source":src_label,
+                "title": row["orig_title"], "kind":row["kind"]})
             if src_label != matched_target["source_name"] and src_label not in matched_target["also_reported_by"]:
                 matched_target["also_reported_by"].append(src_label)
             # Merge multi-category tags and tickers onto canonical card
@@ -580,7 +590,7 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
                 if tk not in matched_target["tickers"] and len(matched_target["tickers"]) < 4:
                     matched_target["tickers"].append(tk)
             seen_ids.add(row["id"])
-            seen_norm_titles.add(norm_title)
+            seen_norm_titles[norm_title] = matched_target
             continue
 
         if row.get("lead_only"):
@@ -595,7 +605,8 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
 
         counts[row["source"]] += 1
         seen_ids.add(row["id"])
-        seen_norm_titles.add(norm_title)
+        seen_norm_titles[norm_title] = row
+        concepts[row["id"]] = keys
         kept.append(row)
         if sig and sig not in sig_index:
             sig_index[sig] = row
@@ -931,26 +942,38 @@ def build_hot_topics(rows: list[dict]) -> list[dict]:
 
 def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dict]:
     archive_dir.mkdir(parents=True, exist_ok=True)
+    index = archive_dir / "index.json"
+    if index.exists():
+        for entry in json.loads(index.read_text())["dates"]:
+            fp = archive_dir / (entry["date"]+".json")
+            if not fp.is_file():
+                raise ValueError("Missing indexed archive "+entry["date"])
+            if entry.get("version") and hashlib.sha256(fp.read_bytes()).hexdigest()[:16] != entry["version"]:
+                raise ValueError("Archive hash mismatch "+entry["date"])
     by_day: dict[str, list[dict]] = defaultdict(list)
     for row in public_rows:
-        day = str(row.get("time", ""))[:10]
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-            by_day[day].append(row)
+        day = datetime.fromisoformat(row["time"]).date().isoformat()
+        if not row.get("id") or not row["time"].startswith(day):
+            raise ValueError("Invalid archive row")
+        by_day[day].append(row)
 
     for day, new_rows in by_day.items():
         day_file = archive_dir / f"{day}.json"
         existing: dict[str, dict] = {}
         if day_file.is_file():
-            try:
-                old_payload = json.loads(day_file.read_text(encoding="utf-8"))
-                for old_row in old_payload.get("stories", []):
-                    if isinstance(old_row, dict) and old_row.get("id") and old_row.get("translated"):
-                        existing[old_row["id"]] = old_row
-            except Exception:
-                pass
+            old_payload = json.loads(day_file.read_text(encoding="utf-8"))
+            if old_payload["date"] != day or len(old_payload["stories"]) != old_payload["count"]:
+                raise ValueError(f"Invalid archive for {day}")
+            for old_row in old_payload["stories"]:
+                rid = old_row["id"]
+                if not rid or rid in existing or old_row["time"][:10] != day:
+                    raise ValueError(f"Invalid record for {day}")
+                existing[rid] = old_row
         for row in new_rows:
             rid = row["id"]
             prev = existing.get(rid)
+            if prev and (prev.get("revision"),prev.get("summary"),prev.get("title"),prev.get("analysis")) != (row.get("revision"),row.get("summary"),row.get("title"),row.get("analysis")):
+                save_version(archive_dir, prev)
             if prev and prev.get("revision") == row.get("revision") and prev.get("evidence_revision") == row.get("evidence_revision") and prev.get("analysis") and not row.get("analysis"):
                 merged = dict(row)
                 merged["title"] = prev.get("title", row["title"])
@@ -961,31 +984,22 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
             else:
                 existing[rid] = row
         merged_rows = sorted(existing.values(), key=lambda x: x.get("time", ""), reverse=True)
-        day_file.write_text(
-            json.dumps({"date": day, "count": len(merged_rows), "stories": merged_rows}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
-            encoding="utf-8",
-        )
+        write_json(day_file, {"date": day, "count": len(merged_rows), "stories": merged_rows})
 
-    dates_list: list[dict] = []
+    dates_list = []
     for fp in sorted(archive_dir.glob("????-??-??.json"), reverse=True):
-        try:
-            payload = json.loads(fp.read_text(encoding="utf-8"))
-            dates_list.append({"date": fp.stem, "count": int(payload.get("count", len(payload.get("stories", []))))})
-        except Exception:
-            continue
-    (archive_dir / "index.json").write_text(
-        json.dumps(
-            {
-                "updated": datetime.now(CST).strftime("%Y-%m-%d %H:%M"),
-                "earliest": dates_list[-1]["date"] if dates_list else "",
-                "dates": dates_list,
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+        raw = fp.read_bytes()
+        payload = json.loads(raw)
+        records = payload["stories"]
+        if payload["date"] != fp.stem or payload["count"] != len(records):
+            raise ValueError(f"Invalid archive index entry {fp.stem}")
+        dates_list.append({"date": fp.stem, "count": len(records),
+                           "readable": sum(bool(x.get("translated")) for x in records),
+                           "version": hashlib.sha256(raw).hexdigest()[:16]})
+    archive_indexes(archive_dir, dates_list)
+    write_json(archive_dir / "index.json", {
+        "updated": datetime.now(CST).isoformat(timespec="seconds"),
+        "earliest": dates_list[-1]["date"] if dates_list else "", "dates": dates_list})
     return dates_list
 
 
@@ -1081,10 +1095,20 @@ def main() -> None:
     hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
     # Attach initial hot signals before promoting unmatched high-engagement HN clues.
     hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
-    hn_clues = build_hn_fallback_rows(rows, hn_signals, limit=3, min_points=200, max_age_hours=48.0)
+    hn_limit = next((s["max_items"] for s in sources if s["id"] == "hn_top"), 0)
+    hn_clues = build_hn_fallback_rows(rows, hn_signals, limit=hn_limit, min_points=200, max_age_hours=48.0)
     if hn_clues:
         rows.extend(hn_clues)
 
+    archive_out = Path(os.getenv("ARCHIVE_OUT", str(ROOT / "reports" / "live" / "archive")))
+    link_events(rows, archive_out, now)
+    last = history(archive_out.parent)
+    if last:
+        previous = json.loads((archive_out.parent/"editions"/(last[0]+".json")).read_text())
+        known = {r["id"]:r.get("revision") for r in previous["stories"]}
+        for r in rows:
+            if r["id"] in known and known[r["id"]] == r.get("revision",sha256_text(r["orig_title"]+"\n"+r["raw_summary"])):
+                r["carried"] = True
     cap = os.getenv("GEMINI_MAX_LIVE_CALLS", "0")
     router = PublicModels()
     top = prepare(rows, now, CONFIG["user_agent"], int(cap) if cap.isdigit() else 0, router)
@@ -1115,6 +1139,7 @@ def main() -> None:
     if not agenda["events"] and agenda["missing"]:
         print("Calendar incomplete")
 
+    enrich(rows,archive_out,now)
     public_rows = []
     for r in rows:
         item = {k: v for k, v in r.items() if k not in ("raw_summary", "max_items", "source_name")}
@@ -1126,16 +1151,27 @@ def main() -> None:
             item.pop("tickers", None)
         public_rows.append(item)
 
-    archive_out = Path(os.getenv("ARCHIVE_OUT", str(ROOT / "reports" / "live" / "archive")))
     archive_dates = export_daily_archive(public_rows, archive_out)
 
     market_out_env = os.getenv("MARKET_OUT", "").strip()
-    if market_out_env:
+    if market_out_env and (market.get("items") or market.get("fear_greed")):
         mp = Path(market_out_env)
         mp.parent.mkdir(parents=True, exist_ok=True)
         mp.write_text(json.dumps(market, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    logs_path = archive_out / "health.json"
+    logs = json.loads(logs_path.read_text()) if logs_path.exists() else []
+    logs.append({"at":now.isoformat(timespec="seconds"),"failed":[s["id"] for s in states if s["status"]=="failed"],
+                 "calls":router.calls,"paid":router.paid_calls,"visible":len(rows)})
+    logs = logs[-168:]
+    write_json(logs_path,logs)
     data = {
+        "health_history":logs[-24:],
+        "usage": {"requests":router.calls,"paid":router.paid_calls,"candidates":len(candidates),"visible":len(public_rows),
+                  "analyzed":sum(bool(r.get("analysis")) for r in public_rows)},
+        "market_history": market_history(archive_out, market),
+        "editions": history(archive_out.parent),
+        "changes": compare_edition(archive_out.parent, top),
         "slot": os.getenv("BRIEF_SLOT", ""),
         "generated": now.isoformat(timespec="seconds"),
         "sources": states,

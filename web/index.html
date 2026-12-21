@@ -16,11 +16,10 @@
 <a class="logo" href="./index.html" aria-label="脉动情报首页"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#56e5b5"/><path d="M5 19h7l4-11 5 20 3-9h7" fill="none" stroke="#10231f" stroke-width="3" stroke-linejoin="round"/></svg>脉动情报</a>
 <div id="nav" role="tablist" aria-label="主导航">
   <button class="active" data-view="brief" role="tab">简报</button>
-  <button data-view="hot" role="tab">热议</button>
   <button data-view="feed" role="tab">动态</button>
-  <button data-view="future" role="tab" aria-controls="agenda">未来</button>
+  <button data-view="github" role="tab" aria-controls="githubPanel">发现</button>
   <button data-view="market" role="tab" aria-controls="marketPanel">市场</button>
-  <button data-view="github" role="tab" aria-controls="githubPanel">开源</button>
+  <button data-view="future" role="tab" aria-controls="agenda">日历</button>
 </div>
 <div class="actions">
   <button id="savedBtn" class="saved-btn" type="button" title="我的收藏" aria-label="我的收藏"><span id="savedBadge" class="saved-badge" hidden>0</span></button>
@@ -37,12 +36,17 @@
 <span class="mark">脉动情报 · 每日精选</span></section>
 
 <section id="githubPanel" class="desk" role="tabpanel" hidden>
+ <div class="explore-head"><h2>技术发现</h2>
+ <div class="seg" id="discoverTabs"><button data-mode="recommended">推荐</button><button class="on" data-mode="repos">开源项目</button><button data-mode="community">社区讨论</button><button data-mode="research">研究</button><button data-mode="products">产品</button></div></div>
+ <section id="externalHotPanel" class="ext-panel" hidden></section>
+ <div id="researchList" class="panel" hidden></div>
+ <div id="reposPanel">
  <div class="explore-head"><div><h2>GitHub 热门项目</h2><p id="ghStamp"></p></div>
  <div class="switches"><div class="seg" id="ghPeriod"><button data-choice="daily">今日</button><button data-choice="weekly">本周</button></div>
  <div class="seg" id="ghOrder"><button data-choice="gain">新增星标</button><button data-choice="stars">总星标</button></div></div></div>
  <p id="ghReading" hidden></p>
  <div id="repos"></div>
- <p class="hint">按 GitHub Trending 入榜项目排序。新增星标与累计星标分列，项目简介基于仓库描述，未经安装实测。</p>
+ <p class="hint">按 GitHub Trending 入榜项目排序。新增星标与累计星标分列，项目简介基于仓库描述，未经安装实测。</p></div>
 </section>
 <section id="agenda" class="panel agenda" role="tabpanel" aria-label="未来七天重要事件" hidden></section>
 <section id="marketPanel" class="market-panel" role="tabpanel" aria-label="市场与资金温度计" hidden>
@@ -52,7 +56,7 @@
 </div>
 <div id="marketStrip" class="market-strip"></div>
 <div id="liqStrip" class="liq-strip" hidden></div>
-<p id="marketNote" class="market-note"></p>
+<div id="flowTrend" class="pills"></div><div id="coinTrends"></div><p id="marketNote" class="market-note"></p>
 </section>
 
 <div class="body">
@@ -60,6 +64,7 @@
 <div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析、标的或信源" aria-label="搜索关键词" id="search"><button id="cancel" type="button">取消</button></div>
 <div class="sectionTitle"><h2 id="heading">今日简报</h2><button class="small" id="share" type="button">分享本期</button></div>
 
+<div id="issueBar" class="between"><select id="edition" aria-label="历史早晚报"><option value="">当前简报</option></select><span id="changeNote"></span></div>
 <section id="overviewPanel" class="overview-panel" hidden></section>
 
 <div id="dateBar" class="date-bar" hidden>
@@ -74,40 +79,29 @@
   </div>
   <div class="seg" role="group" aria-label="快捷时间范围">
     <button id="btnToday" class="on" type="button">今天</button>
-    <button id="btnWeek" type="button">近 7 日</button>
+    <button id="btn24">近 24 小时</button><button id="btnWeek" type="button">近 7 日</button>
   </div>
   <div class="seg" role="group" aria-label="动态排序">
     <button id="feedSortTime" class="on" type="button">最新</button>
-    <button id="feedSortHot" type="button">最热</button>
+    <button id="feedSortHot" type="button">最热</button><button id="feedMulti">多源</button>
   </div>
   <button id="unreadToggle" class="mini-btn" type="button">只看未读</button>
+  <a class="outlink" href="https://flash.jin10.com/" target="_blank" rel="noreferrer noopener">金十快讯 ↗</a>
+  <button id="retryArchive" class="mini-btn" hidden>重新加载</button>
   <span id="dateStatus" class="date-status"></span>
   <div id="calPopover" class="cal-popover" role="dialog" aria-label="选择历史日期" hidden></div>
 </div>
 
-<div id="hotBar" class="hot-bar" hidden>
-  <div class="seg" role="group" aria-label="热度时间窗口">
-    <button id="hot24h" class="on" type="button">近 24 小时</button>
-    <button id="hot7d" type="button">近 7 天</button>
-  </div>
-  <div class="seg" role="group" aria-label="热度排序方式">
-    <button id="sortCombo" class="on" type="button">综合热度</button>
-    <button id="sortDiscuss" type="button">社区讨论</button>
-    <button id="sortMulti" type="button">同题报道</button>
-  </div>
-  <span id="hotHint" class="hot-hint"></span>
-</div>
-
-<div id="hotTopicsBar" class="topic-bar" hidden></div>
-<div id="filters"></div>
+<div id="feedOptions" class="pills" hidden></div><div id="filters"></div>
 <div id="list" aria-live="polite"></div>
 <button id="more" hidden type="button">加载更多</button>
-<section id="externalHotPanel" class="ext-panel" hidden></section>
 </section>
 <aside>
+<section id="upcoming" class="panel" hidden></section>
 <section class="panel"><div class="between"><h3>当前视图分布</h3><span id="distLabel" class="mini">今日精选</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
 <section class="panel" id="sideTopicsPanel" hidden><div class="between"><h3>焦点话题</h3><span class="mini">点击筛选</span></div><div id="sideTopics" class="topic-chips"></div></section>
-<section class="panel"><div class="between"><h3>信源状态</h3><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll" type="button"></button></section>
+<details class="panel" id="quality"></details>
+<details class="panel"><summary>信源状态</summary><div class="between"><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll" type="button"></button></details>
 <div class="hint">新闻全天按小时更新，早晚报计划在北京时间 07:23 和 19:53 生成。行情每半小时尝试更新。页面可见时每 5 分钟检查新闻、每 10 分钟检查行情。实际发布时间以页面时间戳为准。精选提供中文摘要与简析。日历以官方公告为准，行情可能延迟。仅供公开研究参考，不构成投资建议。</div>
 </aside></div>
 <footer>脉动情报 &nbsp;/&nbsp; 公开科技与市场投研雷达（全中文展示） <span>收藏与已读仅保存在当前浏览器</span></footer>

@@ -35,6 +35,8 @@ jobs:
         id: check
         env:
           STATE_DIR: state
+          FEISHU_ENABLED: ${{ vars.FEISHU_ENABLED }}
+          HAS_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK != '' }}
           PLAN_MODE: watch
         run: python3 scripts/slots.py
       - name: Recover a missed issue (manual checks are read-only)

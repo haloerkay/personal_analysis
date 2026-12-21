@@ -35,6 +35,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from common import CST
+from publication import reserve_paid
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED_CACHE_PATH = ROOT / "data" / "ai-analysis-cache.json"
@@ -455,6 +456,9 @@ class PublicModels:
         if not self.models or len(self.limited) != len(self.models):
             return {}
         if not self.backup or not self.remaining or (stop_at is not None and self.calls >= stop_at):
+            return {}
+        if not reserve_paid():
+            self.remaining = 0
             return {}
         self.last_model = DEEPSEEK_MODEL
         self.remaining -= 1
