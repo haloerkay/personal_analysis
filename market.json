@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21 09:21",
+  "updated": "2026-12-21 09:55",
   "items": [
     {
       "group": "us",
@@ -77,27 +77,27 @@
       "group": "crypto",
       "symbol": "BTC-USD",
       "label": "BTC",
-      "price": 45894.15,
-      "pct": -2.45,
-      "time": "12-21 09:20",
+      "price": 46013.03,
+      "pct": -2.2,
+      "time": "12-21 09:55",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "ETH-USD",
       "label": "ETH",
-      "price": 1516.58,
-      "pct": -2.99,
-      "time": "12-21 09:20",
+      "price": 1517.22,
+      "pct": -2.95,
+      "time": "12-21 09:55",
       "source": "Yahoo Finance"
     },
     {
       "group": "crypto",
       "symbol": "SOL-USD",
       "label": "SOL",
-      "price": 58.71,
-      "pct": -2.61,
-      "time": "12-21 09:20",
+      "price": 58.97,
+      "pct": -2.18,
+      "time": "12-21 09:55",
       "source": "Yahoo Finance"
     },
     {
@@ -185,36 +185,36 @@
       "group": "cn_hk",
       "symbol": "000300",
       "label": "沪深300",
-      "price": 3990.62,
-      "pct": -0.0,
-      "time": "12-21 09:21",
+      "price": 4001.47,
+      "pct": 0.27,
+      "time": "12-21 09:55",
       "source": "新浪行情"
     },
     {
       "group": "cn_hk",
       "symbol": "399006",
       "label": "创业板指",
-      "price": 0.0,
-      "pct": -100.0,
-      "time": "12-21 09:20",
+      "price": 2358.55,
+      "pct": 0.86,
+      "time": "12-21 09:55",
       "source": "新浪行情"
     },
     {
       "group": "cn_hk",
       "symbol": "000688",
       "label": "科创50",
-      "price": 1343.9,
-      "pct": 0.0,
-      "time": "12-21 09:21",
+      "price": 1336.07,
+      "pct": -0.58,
+      "time": "12-21 09:55",
       "source": "新浪行情"
     },
     {
       "group": "cn_hk",
       "symbol": "HSTECH",
       "label": "恒生科技",
-      "price": 3570.01,
-      "pct": 0.49,
-      "time": "12-21 09:21",
+      "price": 3616.49,
+      "pct": 1.79,
+      "time": "12-21 09:55",
       "source": "新浪行情"
     }
   ],
@@ -228,7 +228,7 @@
     "stablecoin_total_b": 281.11,
     "usdt_b": 170.01,
     "usdc_b": 69.3,
-    "eth_tvl_b": 32.8,
+    "eth_tvl_b": 32.82,
     "sol_tvl_b": 4.06,
     "flows": [
       {
@@ -247,17 +247,17 @@
     "okx_funding": [
       {
         "symbol": "BTC",
-        "funding_pct": 0.0024,
-        "oi_usd_b": 1.39
+        "funding_pct": 0.0023,
+        "oi_usd_b": 1.4
       },
       {
         "symbol": "ETH",
-        "funding_pct": 0.001,
+        "funding_pct": 0.0004,
         "oi_usd_b": 1.04
       },
       {
         "symbol": "SOL",
-        "funding_pct": 0.0039,
+        "funding_pct": 0.0055,
         "oi_usd_b": 0.16
       }
     ]
