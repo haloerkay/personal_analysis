@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 import urllib.request
+import urllib.error
 from urllib.parse import quote, urlsplit
 
 from analyze_public import (
@@ -29,7 +30,7 @@ from events import calendar
 from trending import trending
 from discovery import collect as collect_discovery
 from brief import prepare, speed_read
-from tracking import tokens, same_event, link_events, enrich, save_version, archive_indexes, market_history
+from tracking import backfill_events, tokens, same_event, link_events, enrich, save_version, archive_indexes, market_history
 from publication import write_json, compare_edition, history
 from analyze_public import PublicModels, translate_external_hot
 from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
@@ -404,7 +405,14 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
         # Keep polite contact UA for SEC; use browser UA for Substack/Glassnode/CN/FT/SCMP hosts.
         ua = CONFIG["user_agent"] if sid.startswith("sec_") else BROWSER_UA
         timeout = 25 if sid in ("import_ai", "ahead_of_ai", "dwarkesh", "arthur_hayes", "coinmetrics_sub", "latent_space") else 16
-        raw = fetch_raw_bytes(src["url"], ua, timeout)
+        try:
+            raw = fetch_raw_bytes(src["url"], ua, timeout)
+        except (urllib.error.URLError,TimeoutError) as exc:
+            if getattr(exc, "code", 503) not in (408,500,502,503,504):
+                raise
+            time.sleep(2)
+            raw = fetch_raw_bytes(src["url"], ua, timeout)
+            result["retried"] = True
         if fmt in ("hf_papers","hf_models","antigravity"):
             return result, collect_discovery(src, raw, now)
         items = parse_feed_xml(
@@ -417,7 +425,9 @@ def read_source(src: dict, now: datetime) -> tuple[dict, list[dict]]:
             is_aggregator=bool(src.get("is_aggregator", False)),
         )
     except Exception as exc:
-        print(f"{name} ({sid}) {type(exc).__name__}")
+        if isinstance(exc, urllib.error.HTTPError):
+            result["error"] = "HTTP " + str(exc.code)
+        print(f"{name} ({sid}) {type(exc).__name__}", result.get("error",""))
         result["status"] = "failed"
         return result, []
 
@@ -972,6 +982,8 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
         for row in new_rows:
             rid = row["id"]
             prev = existing.get(rid)
+            if prev and "event_id" not in row:
+                row = {**row, **{k:prev[k] for k in ("event_id","first_report","timeline") if k in prev}}
             if prev and (prev.get("revision"),prev.get("summary"),prev.get("title"),prev.get("analysis")) != (row.get("revision"),row.get("summary"),row.get("title"),row.get("analysis")):
                 save_version(archive_dir, prev)
             if prev and prev.get("revision") == row.get("revision") and prev.get("evidence_revision") == row.get("evidence_revision") and prev.get("analysis") and not row.get("analysis"):
@@ -986,6 +998,7 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
         merged_rows = sorted(existing.values(), key=lambda x: x.get("time", ""), reverse=True)
         write_json(day_file, {"date": day, "count": len(merged_rows), "stories": merged_rows})
 
+    backfill_events(archive_dir)
     dates_list = []
     for fp in sorted(archive_dir.glob("????-??-??.json"), reverse=True):
         raw = fp.read_bytes()
@@ -999,7 +1012,7 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
     archive_indexes(archive_dir, dates_list)
     write_json(archive_dir / "index.json", {
         "updated": datetime.now(CST).isoformat(timespec="seconds"),
-        "earliest": dates_list[-1]["date"] if dates_list else "", "dates": dates_list})
+        "events_version": 1, "earliest": dates_list[-1]["date"] if dates_list else "", "dates": dates_list})
     return dates_list
 
 

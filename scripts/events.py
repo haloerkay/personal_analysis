@@ -115,6 +115,7 @@ def calendar(now):
 def flow_row(text, coin):
     if not re.search(r'>\s*Total\s*<', text):
         return None
+    complete = {}
     for row in reversed(re.findall(r'<tr\b[^>]*>(.*?)</tr>', text, re.I | re.S)):
         cells = [plain(x) for x in re.findall(r'<td\b[^>]*>(.*?)</td>', row, re.I | re.S)]
         if len(cells) < 5 or not re.fullmatch(r'\d{1,2} [A-Z][a-z]{2} 20\d\d', cells[0]):
@@ -122,11 +123,19 @@ def flow_row(text, coin):
         try:
             day = datetime.strptime(cells[0], '%d %b %Y').date()
             nums = [float(x.replace(',', '').replace('(', '-').replace(')', '')) for x in cells[1:]]
-            if abs(sum(nums[:-1])-nums[-1]) > 1 or (datetime.now(CST).date()-day).days not in range(8):
+            if abs(sum(nums[:-1])-nums[-1]) > 1 or (datetime.now(CST).date()-day).days not in range(21):
                 continue
-            return dict(coin=coin, day=str(day), usd_m=nums[-1], url=FLOW_URLS[coin])
+            complete[day] = nums[-1]
+            if len(complete) >= 7:
+                break
         except ValueError:
             continue
+
+    if complete:
+        latest = max(complete)
+        if (datetime.now(CST).date()-latest).days < 8:
+            return dict(coin=coin, day=str(latest), usd_m=complete[latest], url=FLOW_URLS[coin],
+                        history=[dict(day=str(day),usd_m=complete[day]) for day in sorted(complete)])
 
 
 def etf_flows():

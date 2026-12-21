@@ -8,7 +8,7 @@ GitHub Actions 提供基础调度。外部巡检须在 Google 账号中另行授
 
 1. [简报工作流](../.github/workflows/public-brief.yml) 根据北京时间和原始触发计划判断，过期任务不跨期发送。每小时第 31 分核对网页记录，距成功上线的内容生成时间满 55 分钟才安排网页更新。
 2. [行情工作流](../.github/workflows/market-hourly.yml) 的检查任务与行情抓取并行。它在每小时第 07、37 分的计划运行中使用仓库内置令牌检查发布状态。仅当缺少有效记录且没有正在运行的简报时才请求补跑。手动运行行情可以查看判断结果，不触发补跑。
-3. 查看 pulse-data 分支的 last-pages-build.txt 确认最近成功发布的内容时间。last-feishu-slot.txt 和 last-feishu-push.txt 分别记录已确认的早晚报期次和时间。若飞书已接收但状态写入失败，重试可能重复。
+3. 查看 pulse-data 分支的 last-pages-build.txt 确认最近成功发布的内容时间。last-feishu-slot.txt 和 last-feishu-push.txt 分别记录已确认的早晚报期次和时间。delivery.json 中 sending 或 unknown 会阻止同一期次自动重发，rejected 表示明确拒绝，至少退避 15 分钟。
 4. 排查时检查任务摘要里的 skip_run、deliver 和 due。没有确认记录时，先对照飞书群和网页再手动重试。网页发布成功与手机收到通知是两个独立结果。
 5. 修改定时表达式时同步检查 scripts/slots.py，并运行 python scripts/test_slots.py。GitHub 可能延迟或遗漏定时事件，同一平台上的补跑无法覆盖整个平台的中断。
 
@@ -66,7 +66,7 @@ GitHub Actions 提供基础调度。外部巡检须在 Google 账号中另行授
 - **早晚简报（`07:20` / `19:50 Asia/Shanghai`）**：`POST https://api.github.com/repos/haloerkay/personal_analysis/actions/workflows/public-brief.yml/dispatches`，Body：`{"ref":"main","inputs":{"expected_issue":"YYYY-MM-DD-am","send_feishu":"true","skip_if_pushed_recently":"true"}}`
 - **Headers**：`Authorization: Bearer <PAT>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、`Content-Type: application/json`
 
-外部定时器按原计划的北京时间生成实际日期，早报以 `-am` 结尾，晚报以 `-pm` 结尾。不能生成日期的定时器仅用于行情或网页，网页请求使用 `expected_issue=hourly` 和 `send_feishu=false`。若接口接收成功但记录写入失败，重试仍可能重复。
+外部定时器按原计划的北京时间生成实际日期，早报以 `-am` 结尾，晚报以 `-pm` 结尾。不能生成日期的定时器仅用于行情或网页，网页请求使用 `expected_issue=hourly` 和 `send_feishu=false`。手动直接发送绕过定时占用检查，请先核实群内送达情况。
 
 ## 暂停飞书与恢复
 

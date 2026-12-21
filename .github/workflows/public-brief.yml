@@ -130,7 +130,7 @@ jobs:
           if [ -f /tmp/pulse-data/market.json ]; then files+=(market.json); fi
           bash scripts/sync_state.sh "chore: archive validated news" "${files[@]}"
       - name: Save recoverable archive on failure and daily backup
-        if: always() && (steps.archive.outcome == 'failure' || (steps.archive.outcome == 'success' && endsWith(steps.pulse_data.outputs.slot, '-am')))
+        if: always() && (steps.archive.outcome == 'failure' || (steps.archive.outcome == 'success' && (endsWith(steps.pulse_data.outputs.slot, '-am') || (github.event_name == 'workflow_dispatch' && inputs.expected_issue == ''))))
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:

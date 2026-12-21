@@ -290,12 +290,12 @@ function renderMarket(){
  if(!hasData){
   ls.hidden=true;
   $('marketStrip').append(el('div','market-empty','暂未获取到行情快照，可稍后点击右上「刷新行情」。'));
-  $('marketNote').textContent='行情与链上资金每小时更新；页面可见时每 10 分钟自动检测。';
+  $('marketNote').textContent='行情与链上资金每半小时尝试更新；页面可见时每 10 分钟自动检测。';
   return;
  }
  (m.items||[]).filter(it=>mGroup==='all'||it.group===mGroup||(mGroup==='watch'&&follow.has(it.symbol))).forEach(it=>{
   const card=el('button','tick');card.type='button';card.onclick=()=>stockDetail(it);
-  const priceStr=Number(it.price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const priceStr=Number(it.price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:it.symbol==='CNY=X'?4:2});
   const pctVal=it.pct;
   const cls=pctVal==null?'flat':pctVal>0?'up':pctVal<0?'dn':'flat';
   const pctStr=pctVal==null?'—':(pctVal>0?'+'+pctVal.toFixed(2)+'% ▲':pctVal<0?pctVal.toFixed(2)+'% ▼':'0.00%');
@@ -698,7 +698,7 @@ function sourcePanel(){
  const sorted=[...d.sources].sort((a,b)=>Number(a.status==='ok')-Number(b.status==='ok')||b.count-a.count);
  for(const s of expanded?sorted:sorted.slice(0,6)){
   const b=el('button','source'+(src===s.id?' active':''));b.type='button';const good=s.status==='ok';
-  b.append(el('span','',s.name.slice(0,1)),s.name,el('small','',good?s.count+' 篇':'未获取'),el('i',good?'ok':'ok fail'));
+  b.append(el('span','',s.name.slice(0,1)),s.name,el('small','',good?s.count+' 篇':s.error||'未获取'),el('i',good?'ok':'ok fail'));
   b.onclick=()=>choose(-1,s.id);$('sources').append(b)
  }
  $('showAll').textContent=expanded?'收起信源 ↑':'查看全部 '+d.sources.length+' 个信源 ↓'
@@ -1011,7 +1011,9 @@ function render(){
   $('dateStatus').textContent=(incomplete?'归档未完全加载 · ':loadingArchive?'加载中 · ':'')+rows.length+' 篇';
   if(!rows.length){
    const noChinese=view==='feed'&&dateMode==='day'&&archiveIndex.some(e=>e.date===selectedDate)&&!baseRows.length;
-   const msg=view==='feed'&&incomplete?'归档暂时不可用，请重试。':view==='feed'&&loadingArchive?'正在加载该日期的历史归档…':noChinese?'该日归档暂无可展示的中文报道。':analyzedOnly&&view==='feed'?'此范围暂无已分析的结果，可切换至近 7 日或关闭「仅看 AI 简析」。':(
+   const msg=view==='feed'&&archiveBusy?'正在搜索全部归档…':
+    view==='feed'&&baseRows.length?'筛选后没有匹配的报道，请调整搜索词或筛选条件。':
+    view==='feed'&&incomplete?'归档暂时不可用，请重试。':view==='feed'&&loadingArchive?'正在加载该日期的历史归档…':noChinese?'该日归档暂无可展示的中文报道。':analyzedOnly&&view==='feed'?'此范围暂无已分析的结果，可切换至近 7 日或关闭「仅看 AI 简析」。':(
     view==='saved'&&!activeQ&&cat===-1?'点击报道右侧书签即可收藏到本地浏览器':
     onlyUnread?'当前范围内没有未读报道 🎉':
     dateMode==='day'?(selectedDate===todayCST?'今日暂无符合条件的报道，可切到「近 7 日」或点击日期胶囊查看前一天。':`该日期（${selectedDate}）暂无归档报道，可打开日历选择带绿点的日期。`):
@@ -1025,13 +1027,15 @@ function render(){
 }
 
 $('more').onclick=()=>{limit+=12;render()};
-$('nav').onclick=e=>{if(e.target.dataset.view){archiveSearch=null;window.scrollTo(0,0);view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
+$('nav').onclick=e=>{if(e.target.dataset.view){
+ if(e.isTrusted&&e.target.dataset.view!==view)history.pushState(null,'',location.pathname+location.search+(e.target.dataset.view==='brief'?'':'#'+e.target.dataset.view));
+ archiveSearch=null;window.scrollTo(0,0);view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;onlyUnread=false;$('search').value='';$('searchBox').hidden=true;render()}};
 $('savedBtn').onclick=()=>{view=(view==='saved'?'brief':'saved');cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()};
 $('searchOpen').onclick=()=>{if(deepTabs.includes(view)){view='feed';dateMode='week';render()}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
 $('search').oninput=()=>{topicQuery='';if(view==='brief'&&$('search').value.trim()){view='feed';dateMode='week'}limit=12;render()};
 $('cancel').onclick=()=>{archiveSearch=null;$('searchBox').hidden=true;$('search').value='';topicQuery='';render()};
 document.addEventListener('keydown',e=>{
- if($('detail').open)return;
+ if(document.querySelector('dialog[open]'))return;
  if(e.key==='Escape'&&calOpen){closeCalendar();return}
  if(e.key==='/'&&e.target!==$('search')){e.preventDefault();$('searchOpen').click()}
  if(e.key==='Escape')$('cancel').click();

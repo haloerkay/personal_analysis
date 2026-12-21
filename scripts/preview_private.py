@@ -3,7 +3,10 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from datetime import datetime
+from threading import Lock
+from common import CST
 from urllib.request import urlopen
 import ssl
 
@@ -23,6 +26,36 @@ def load_feed():
             return json.loads(reply.read())
     except (OSError, ValueError):
         return json.loads((ROOT / "reports/live/pages/feed.json").read_text())
+
+
+TOOLS = {
+    "list_calendar": (), "list_news": ("cursor",), "list_flash": ("cursor",),
+    "search_flash": ("keyword",), "search_news": ("keyword","cursor"),
+    "get_news": ("id",), "get_quote": ("code",), "get_kline": ("code",),
+}
+lock = Lock()
+counts = {}
+
+
+def private_call(name, query):
+    params = parse_qs(query, strict_parsing=True, max_num_fields=2)
+    if any(k not in TOOLS[name] or len(v)!=1 or len(v[0])>2048 for k,v in params.items()):
+        raise ValueError("Invalid request")
+    args = {key:values[0] for key,values in params.items()}
+    if name == "get_kline":
+        args["count"] = 30
+    with lock:
+        key = (datetime.now(CST).date(), name)
+        if counts.get(key,0) >= 1500:
+            raise ToolError("今日该工具调用次数已达上限，请明日再试")
+        client = Jin10()
+        counts[key] = counts.get(key,0) + 1
+        try:
+            return client.call(name,**args), counts[key]
+        except ToolError as exc:
+            if "上限" in str(exc):
+                counts[key] = 1500
+            raise
 
 
 class Preview(BaseHTTPRequestHandler):
@@ -53,16 +86,16 @@ class Preview(BaseHTTPRequestHandler):
             return self.reply("text/javascript", "window.PULSE=" + self.server.feed + ";")
         if path == "/feed.json":
             return self.reply("application/json", self.server.feed)
-        if path in ("/list_flash", "/list_calendar", "/list_news"):
+        if path[1:] in TOOLS:
             if self.headers.get("X-Pulse") != "private" or self.headers.get("Sec-Fetch-Site") != "same-origin":
                 return self.send_error(403)
             try:
-                data = Jin10().call(path[1:])
+                data, calls = private_call(path[1:], urlsplit(self.path).query)
             except ToolError as exc:
                 return self.reply("application/json", json.dumps({"error": str(exc)}), 422)
             except (OSError, ValueError, KeyError, RuntimeError):
                 return self.reply("application/json", '{"error":"金十连接失败，请检查配置或稍后再试"}', 503)
-            return self.reply("application/json", json.dumps(data))
+            return self.reply("application/json", json.dumps({"data": data, "calls": calls}))
         self.send_error(404)
 
     def log_message(self, *args):

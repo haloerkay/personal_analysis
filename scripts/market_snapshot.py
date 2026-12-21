@@ -289,7 +289,7 @@ def fetch_market_snapshot() -> dict:
         "items": items,
         "fear_greed": fng,
         "liquidity": liquidity if liquidity else None,
-        "note": "每小时自动更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 目标为纽约半导体指数单日表现的三倍。ETF 净流量按美国交易日统计。",
+        "note": "每半小时尝试更新 · 公开收盘/延迟快照与链上/资金费率参考，不替代券商或交易所实时行情；SOXL 目标为纽约半导体指数单日表现的三倍。ETF 净流量按美国交易日统计。",
     }
 
 

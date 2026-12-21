@@ -13,13 +13,15 @@ ALIASES = {
     "senate": "参议院|senate", "house": "众议院|house of representatives",
     "chip": r"芯片|半导体|chips?\b|semiconductor", "export": "出口|export",
     "control": "管制|限制|controls?|restrictions?", "bill": "法案|立法|bill|legislation",
+    "integration": r"接入|集成|integrat(?:ed|es|ion)|adds support",
     "model": r"模型|models?\b", "launch": r"发布|推出|launch(?:ed|es)?|releases?|unveils?",
     "approval": "通过|批准|passes|approves", "earnings": "财报|业绩|earnings",
     "funding": "融资|funding", "ipo": "上市|ipo", "price": "定价|pricing",
+    "lender": r"贷款方|放贷方|lenders?", "collateral": "抵押|chip-backed",
     "open-source": "开源|open.source", "invest": "投资|invests",
 }
 RULES = [(k,re.compile(v,re.I)) for k,v in ALIASES.items()]
-GENERIC = {"the","and","for","has","new","its","from","says","with","now","launch","model","bill","approval"}
+GENERIC = {"the","and","for","has","new","its","from","says","with","now","model","approval"}
 
 
 def tokens(title):
@@ -31,8 +33,14 @@ def tokens(title):
 
 def same_event(a, b):
     common = a & b
-    if {"chip","export","control","senate"} <= common:
+    if {"chip","export","senate"} <= common and common & {"control","house","bill"}:
         return True
+    if {"openai","lender","collateral"} <= common:
+        return True
+    if ("integration" in a) != ("integration" in b):
+        return False
+    if not common & {"launch","integration","earnings","ipo","price","funding","open-source","export","control","invest","lender","collateral"}:
+        return False
     if {t for t in a if re.search(r"\d",t)} != {t for t in b if re.search(r"\d",t)}:
         return False
     return len(common) >= 3 and len(common) >= .72 * min(len(a),len(b)) and bool(
@@ -98,6 +106,46 @@ def save_version(folder, row):
         write_json(dest,data)
 
 
+def backfill_events(folder):
+    """Add event metadata to pre-migration articles without changing the underlying reports."""
+    if (folder / "index.json").exists() and json.loads((folder / "index.json").read_text()).get("events_version")==1:
+        return
+    files = sorted(folder.glob("????-??-??.json"))
+    old = []
+    linked = []
+    for path in files:
+        payload = json.loads(path.read_text())
+        for row in payload["stories"]:
+            if not row.get("translated"):
+                continue
+            terms = tokens(row.get("orig_title") or row["title"]) | tokens(row["title"])
+            record = (row,terms)
+            if row.get("event_id"):
+                linked.append(record)
+            else:
+                old.append((path,payload,record))
+    dirty = {}
+    for path,payload,(row,terms) in old:
+        stamp = datetime.fromisoformat(row["time"])
+        row["event_id"] = next((item["event_id"] for item,tags in linked
+            if row["id"]==item["id"] or (abs(stamp-datetime.fromisoformat(item["time"]))<=timedelta(days=7)
+            and same_event(terms,tags))),row["id"])
+        linked.append((row,terms))
+        dirty[path] = payload
+    if not dirty:
+        return
+    groups = defaultdict(dict)
+    for row,_ in linked:
+        groups[row["event_id"]].setdefault(row["id"],row)
+    for _,_,(row,_) in old:
+        group = sorted(groups[row["event_id"]].values(),key=lambda r:r["time"])
+        row["first_report"] = group[0]["id"] == row["id"]
+        row["timeline"] = [{k:r[k] for k in ("id","title","source","time","url") if k in r}
+                           for r in group if r["id"]!=row["id"]][-12:]
+    for path,payload in dirty.items():
+        write_json(path,payload)
+
+
 def archive_indexes(folder, dates):
     months = defaultdict(list)
     for info in dates:
@@ -120,6 +168,7 @@ def market_history(folder, market):
         values = data.setdefault(day,{})
         values.update({item["symbol"]: item["price"] for item in market["items"] if item.get("price") is not None})
         for flow in (market.get("liquidity") or {}).get("flows",[]):
-            data.setdefault(flow["day"],{})["ETF-"+flow["coin"]] = flow["usd_m"]
+            for point in flow.get("history",[]) + [flow]:
+                data.setdefault(point["day"],{})["ETF-"+flow["coin"]] = point["usd_m"]
         write_json(path,data)
     return {day:data[day] for day in sorted(data)[-14:]}

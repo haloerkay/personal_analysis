@@ -129,3 +129,33 @@ for outcome, err in [("unknown",TimeoutError()), ("rejected",Rejected()), ("conf
         assert post.call_count == 1
         assert (root/"last-feishu-slot.txt").exists() == (outcome == "confirmed")
 print("Financial context, event matching, backup recovery and send receipts passed.")
+
+
+from events import flow_row
+from datetime import timedelta
+from build_public import read_source
+from urllib.error import HTTPError
+
+today = datetime.now(CST).date()
+html = "<th>Total</th>" + "".join(
+    f"<tr><td>{today-timedelta(days=offset):%d %b %Y}</td><td>1</td><td>2</td><td>(1)</td><td>2</td></tr>"
+    for offset in reversed(range(10)))
+flow = flow_row(html,"BTC")
+assert flow["usd_m"] == 2 and len(flow["history"]) == 7 and flow["history"][-1]["day"] == str(today)
+
+with patch("build_public.fetch_raw_bytes",side_effect=[TimeoutError(),b"<rss/>"]) as get, patch("build_public.time.sleep"), patch("build_public.parse_feed_xml",return_value=[]):
+    source = dict(name="Fixture",id="sample",url="https://example.org")
+    assert read_source(source,now)[0]["retried"] and get.call_count == 2
+    get.side_effect = HTTPError(source["url"],403,"Forbidden",None,None)
+    assert read_source(source,now)[0]["error"] == "HTTP 403" and get.call_count == 3
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    export_daily_archive([dict(entries[0],title="美国参议院通过芯片出口法案，等待众议院审议"),
+                          dict(entries[1],title="参议院通过芯片出口管制法案",event_id="1")],folder)
+    recovered = audit(folder)
+    assert recovered[day,"0"]["event_id"] == "1"
+    assert recovered[day,"0"]["timeline"][0]["id"] == "1"
+print("ETF history, temporary source failures and event migration passed.")
+
+assert not same_event(tokens("谷歌发布轻量模型 Gemini Helium"),tokens("GitHub Copilot 正式接入谷歌 Gemini Helium"))
+assert not same_event(tokens("Michael Saylor 谈比特币"),tokens("Michael Saylor 发布比特币消息"))
