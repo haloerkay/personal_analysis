@@ -1,123 +1,114 @@
-# personal_analysis · 个人 AI 科技与财经情报系统
+# Pulse · 脉动情报
 
-[Pulse 科技与市场简报](https://haloerkay.github.io/personal_analysis/) · [飞书配置与网页部署](docs/pulse.md)
+中文科技与市场早晚报，关注 AI、芯片与美股、加密市场和宏观经济。
 
-[六栏导航与历史归档](docs/pulse.md#六栏导航与历史数据) · [金十公开信源](docs/pulse.md#金十公开信源) · [改进方案](docs/pulse-improvement-plan.md)
+[**在线阅读**](https://haloerkay.github.io/personal_analysis/)　·　[本地预览](#本地预览)　·　[构建与发布](#构建与发布)　·　[使用手册](docs/pulse.md)　·　[反馈问题](https://github.com/haloerkay/personal_analysis/issues)　·　[MITNC-1.0](LICENSE)
 
-公开版通过 GitHub Actions 调度，早晚报计划于北京时间 07:23 和 19:53 启动，发布后按配置发送飞书卡片。精选提供核心事实与 AI 简析，另有未来七天重要日历、科技股行情和加密 ETF 资金流。网页使用公开订阅源，与各应用里的私人 AI 定时报告独立。行情任务同时检查漏发和漏更，详见[定时更新与补跑](docs/cron-setup.md)。
+[![脉动情报首页，头条摘要与 AI 简析并排显示，下方为今日要闻和焦点话题](docs/images/pulse-brief.png)](https://haloerkay.github.io/personal_analysis/)
 
-> **公开仓库隐私提示**：本仓库当前为 **PUBLIC**（公开）仓库，仅包含**通用方案、提示词模板、公开信源配置、采集与发布脚本、测试和独立的公开仓位观察器**。请勿在此仓库提交任何个人持仓、实盘成交、API Key、Webhook URL、私有偏好或本机路径；如需保存个人复盘、私有交易员参数或 Obsidian 私人笔记，请另建 **Private** 仓库或放入已被 `.gitignore` 忽略的 `local/` 目录。
+## 栏目
 
----
+| 栏目 | 内容 |
+| --- | --- |
+| [简报](https://haloerkay.github.io/personal_analysis/) | 每期最多 8 篇精选，附摘要、AI 简析和原文链接。往期早晚报保留发布时的内容。 |
+| [动态](https://haloerkay.github.io/personal_analysis/#feed) | 按时间排列的新闻流，包含未入选简报的报道。可按日期、信源和已读状态筛选，合并同题报道。 |
+| [AI 工具与产品](https://haloerkay.github.io/personal_analysis/#tools) | 近 30 天的模型发布、编程工具、Agent 和 MCP 更新，以及按输入价或输出价排序的 API 报价。 |
+| [发现](https://haloerkay.github.io/personal_analysis/#github) | GitHub 日榜与周榜、开发者讨论和研究论文。 |
+| [市场](https://haloerkay.github.io/personal_analysis/#market) | 全球行情、ETF 资金流和加密市场指标。点击标的查看走势与相关报道。 |
+| [日历](https://haloerkay.github.io/personal_analysis/#future) | 未来七天的财经日程，按北京时间排列。经济指标列出前值、预期、公布值和修正值。 |
 
-## 一、定位与融合架构
+在「动态」按 `/` 搜索当前日期范围内的报道。跨月查找时，选择 **筛选 → 搜索全部归档**。
 
-本方案融合了两轮多模型讨论（Antigravity + GPT Astra）的共识：
+收藏、已读记录、关注标的和主题偏好保存在当前浏览器。
 
-- **第 1 阶段（今天跑通，0 服务器 / 0 额外费用 / 0 API）**：直接用现有 **ChatGPT Plus 原生定时任务 + Gemini 定时周报 + 交易所/券商原生提醒**，先用 7 天验证内容质量、通知可达性和个人口味。
-- **第 2 阶段（后续升级，默认尚未部署）**：用 **Cloudflare Workers + D1（免费层）** 负责 5 分钟级公开源轮询与跨运行去重持久化，命中重大事件再通过 `workflow_dispatch` 触发 **GitHub Actions**（临时 Runner，不做本地去重库持久化）执行公开数据处理与推送。
-- **第 3 阶段（长期积累）**：用 **Private Git 仓库 + Obsidian** 沉淀公司/币种/事件演化与预测复盘知识库。
+## 本地预览
 
-```mermaid
-flowchart TD
-    subgraph L1["第一层：今天即可跑通（原生订阅与 App）"]
-        A1["ChatGPT Plus 定时任务<br/>07:30 早报 / 20:00 晚报（上限 5）"]
-        A2["Gemini 定时任务<br/>周日 16:00 独立周复盘"]
-        A3["交易所 / 券商 App<br/>价格提醒与实际账户风控"]
-    end
+需要 Git 和 Python 3.11+。预览使用线上数据，无需 API 密钥或第三方 Python 包。
 
-    subgraph L2["第二层：无服务器自动化骨架（尚未部署）"]
-        B1["Cloudflare Workers<br/>5 分钟轻量公开源轮询"]
-        B2[("Cloudflare D1<br/>跨运行持久化去重 / 修订 / 快照")]
-        B3["GitHub Actions（manual / dispatch）<br/>只读、无密钥、公开数据处理"]
-        B4["可选：Gemini API 免费层<br/>仅处理公开新闻"]
-    end
-
-    subgraph L3["第三层：长期知识库（建议用 Private 仓库）"]
-        C1["Markdown 档案 / 事件追踪 / 预测复盘"]
-        C2["本地 Obsidian"]
-    end
-
-    B1 <--> B2
-    B1 -->|"命中重大事件（规划）"| B3
-    B3 --> B4
-    A1 --> N["手机通知"]
-    A2 --> N
-    A3 --> N
-    B3 --> N
-    B4 --> C1
-    C1 --> C2
+```bash
+git clone https://github.com/haloerkay/personal_analysis.git
+cd personal_analysis
+python3 scripts/preview_private.py
 ```
 
----
+打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。修改 [web/](web/) 后刷新页面即可。要获取最新简报，重启预览服务。
 
-## 二、今天 30 分钟跑通（最小闭环）
+## 数据来源与归档
 
-完整图文步骤见 **[docs/today-setup.md](docs/today-setup.md)**。核心只需 5 步：
+[采集脚本](scripts/build_public.py)根据[信源清单](config/sources.json)抓取官方博客、监管公告、社区讨论和媒体报道，按链接去重，再关联同一事件的不同报道。
 
-1. **打开提示词配置页**（无本机路径、一键复制）：本地双击 `docs/setup.html`，或直接打开 `prompts/` 目录。
-2. **配置 3 个原生定时任务**：
-   - ChatGPT Plus：`prompts/01-morning-brief.md`（每天 `07:30` 北京时间）
-   - ChatGPT Plus：`prompts/02-evening-brief.md`（每天 `20:00` 北京时间）
-   - Gemini：`prompts/03-weekly-review.md`（每周日 `16:00` 北京时间）
-3. **测试锁屏通知**：临时设一个 **10 分钟后** 的测试任务，锁屏确认手机端收到提醒。
-4. **配好原生行情/账户提醒**：在 OKX / 券商 App 里配置 BTC/ETH/SOL、NVDA/MU/ANT、指数与 SOXL 的价格提醒及实际账户通知（**新闻系统与个人交易账户彻底隔离**）。
-5. **一条命令跑通本地脚本验收**（零依赖 Python 标准库）：
-   ```bash
-   python scripts/validate_repo.py
-   python scripts/test_acceptance.py
-   python scripts/fetch_digest.py --only techmeme --limit-per-source 5
-   ```
-   打开生成的 `reports/live/latest-digest.md`（已被 `.gitignore` 忽略，不会入库），人工核对**标题、时间、原文直链**。
+[简报脚本](scripts/brief.py)按主题、来源和时效选稿。生成中文摘要后，脚本会比对原文片段，检查数字、单位和涨跌方向。早晚报只收录通过校验的稿件。
 
----
+[金十数据](scripts/jin10_source.py)通过 MCP 接入。快讯和资讯在简报选稿后并入新闻流，经济指标进入日历。[AI 工具与产品](scripts/products.py)从 GitHub Releases 读取稳定版，从 OpenRouter 获取模型报价，单位为美元／百万 Token。
 
-## 三、目录结构
+新闻按日期和 ID 归档，修订时保留旧版。跨月搜索时，网站按月加载报道的标题、摘要、标签、信源和相关标的。
 
-```text
-personal_analysis/
-├── README.md
-├── .gitignore
-├── config/
-│   ├── watchlist.json           # 公开关注清单（P1/P2 + ANT/SOXL 规则）
-│   ├── sources.json             # 2026-12-19 实测 HTTP 200 的公开源及已排除失效 URL
-│   ├── rules.json               # 三层筛选、去重/更正、SOXL/13F/链上/OKX 安全边界
-│   └── schedule.json            # 北京时间调度表
-├── docs/
-│   ├── architecture.md          # 最终融合架构、订阅与成本边界、隐私红线
-│   ├── today-setup.md           # 今日跑通操作步骤与验收清单
-│   ├── roadmap.md               # Phase 1 → Phase 2 → Phase 3 演进路线
-│   ├── decisions-and-sources.md # 官方文档依据、取舍记录、三态验证表
-│   └── setup.html               # 由 scripts/build_setup_html.py 生成的一键复制手册
-├── prompts/                     # 01 早报 / 02 晚报 / 03 周复盘 / 04 重大监测 / 05 原文复核
-├── fixtures/                    # 离线验收样例（v1 初采 + v2 修订触发更正）
-├── scripts/                     # 零依赖 Python 工具（校验、离线验收、RSS/Atom 采集、探活、生成 HTML）
-├── workers/                     # Phase 2 Cloudflare Workers + D1 骨架（默认尚未部署）
-├── knowledge/                   # 通用公开知识库模板与 7 天试运行记录表
-└── .github/workflows/           # 离线校验、RSS 采集、定时简报与行情发布工作流
+## 构建与发布
+
+### 本地构建
+
+在当前终端设置 `GEMINI_API_KEY` 后运行以下命令。`PRODUCTS_LIVE=true` 会同时更新工具版本和 API 报价。
+
+```bash
+PRODUCTS_LIVE=true python3 scripts/build_public.py &&
+  python3 scripts/test_public.py &&
+  python3 -m http.server 8000 --bind 127.0.0.1 --directory reports/live/pages
 ```
 
----
+校验通过后访问 [127.0.0.1:8000](http://127.0.0.1:8000/)。静态文件在 `reports/live/pages/`，新闻归档在 `reports/live/archive/`。
 
-## 四、当前状态三态说明
+### 外部服务
 
-| 状态 | 项目 |
-| :--- | :--- |
-| **已实测（2026-12-19）** | 仓库结构与隐私扫描（`validate_repo.py`）、离线回归验收（`test_acceptance.py`：首采 / 重复 0 新增 / 仅时间变更不误报正文变更 / >400 字正文修订置顶“内容变更待核实” / 单错误页退出 2 / 合法空 feed 单列 / 部分失败标覆盖不全 / 非法参数退出 2）、Worker 载荷判定单测、15 个公开源与 OKX 公开列表接口的本地连通性 |
-| **已实测** | [云端 RSS 手动采集](https://github.com/haloerkay/personal_analysis/actions/workflows/rss-digest.yml) 已验证报告上传与下载。工作流成功只代表至少一个来源可用，请查看报告中的信源覆盖。HTTP 采集支持 gzip，传输及解压后的单源上限均为 16 MiB。 |
-| **待验证 / 未实测** | **手机锁屏通知**、**ChatGPT / Gemini 定时任务实际触发与额度消耗**、Gemini 定时功能入口（聊天 10 vs 独立 Tasks 10/50）、学生订阅在 AI Studio Billing 的真实额度、券商/OKX App 行情提醒、真实公开交易员身份与 `uniqueCode` 核实（本地私有进行） |
-| **公开版已上线** | GitHub Pages、飞书群卡片、Gemini API 和 DeepSeek 限额备用通道。 |
-| **尚未部署** | Cloudflare Workers + D1、Telegram/Bark 推送、Obsidian 私有知识库同步 |
+本地使用环境变量。在 GitHub Actions 中，密钥和 Webhook 存入 Secrets，模型名称和调用上限填入 Variables。
 
----
+| 密钥 | 用途 |
+| --- | --- |
+| `GEMINI_API_KEY` | 翻译标题，生成摘要与简析。主备模型分别由 `GEMINI_MODEL` 和 `GEMINI_FALLBACK_MODEL` 指定。 |
+| `DEEPSEEK_API_KEY` | 可选。Gemini 主备模型均返回 HTTP 429 时启用。[备用模型与用量上限](docs/pulse.md#公开内容的备用模型) |
+| `JIN10_TOKEN` | 可选。采集金十快讯、资讯和财经日历。[本机查询与 MCP 配置](docs/pulse.md#金十数据本机模式) |
+| `FEISHU_WEBHOOK` | 可选。向飞书群推送早晚报。启用签名校验时另配 `FEISHU_SECRET`。[飞书配置](docs/pulse.md#飞书群卡片推送) |
 
-## 五、核心红线（速查）
+### 发布到 GitHub Pages
 
-1. **订阅边界**：ChatGPT Plus **不含** OpenAI API 额度；Gemini 学生促销赠金**不纳入预算**（以 AI Studio Billing 实查为准）。当前阶段 **不需要额外购买任何 API 或服务器**。
-2. **隐私边界**：免费层 API 数据可能被用于产品改进，**仅可处理公开新闻**；绝不将私人账户、持仓、成交、API Key 上传至 GitHub 公开仓库或免费 API。
-3. **领域边界**：
-   - `SOXL` 对照 **NYSE Semiconductor Index 单日 300%** 目标，禁止单股涨幅直接乘三。
-   - `Anthropic` 已于 2026-11-19 在纳斯达克上市（代码 **`ANT`**，CIK `0002130357`）。
-   - OKX 公开带单接口存在延迟、策略保护隐藏字段和 3 个月历史限制；**社区主页 ID ≠ `uniqueCode`**，延迟/空数据/缺页**不能证明平仓**；不承诺 1–2 分钟告警。
-   - 跨任务无共享历史时，**不承诺跨天去重**。
-   - A/港股（创业板指、科创50、沪深300、恒生科技）保持低打扰，仅在重大政策、显著分化或直接跨市场传导时展开。
+[发布工作流](.github/workflows/public-brief.yml)从 `main` 构建网站。[`pulse-data`](https://github.com/haloerkay/personal_analysis/tree/pulse-data) 分支保存新闻归档、早晚报、行情、模型用量和推送回执。
+
+1. 在远端创建独立的 `pulse-data` 分支，用一次空提交初始化。已有该分支可跳过。
+2. 将[网页](web/pulse.js)、[本地预览](scripts/preview_private.py)和[飞书卡片](scripts/feishu_digest.py)中的仓库与站点地址换成自己的地址。
+3. 在 **Settings → Pages** 选择 **GitHub Actions**，在 **Settings → Secrets and variables → Actions** 填入上表所需密钥。
+4. 打开 **Actions → Pulse public brief → Run workflow**，选择 `main` 运行。默认只更新网页和新闻归档，不新增早晚报期次，也不推送飞书。
+
+| 北京时间 | 定时任务 |
+| --- | --- |
+| 每天 07:23、19:53 | 分别启动早报和晚报。发布成功后保存当期简报，按配置推送飞书。 |
+| 每小时第 31 分钟 | 若线上简报已生成至少 55 分钟，更新网页。 |
+| 每小时第 07、37 分钟 | [刷新行情](.github/workflows/market-hourly.yml)，检查简报是否漏发、网页是否需要更新。 |
+
+[发布记录](https://github.com/haloerkay/personal_analysis/actions/workflows/public-brief.yml) · [定时更新与补跑](docs/cron-setup.md) · [归档恢复](docs/pulse.md#归档恢复和质量监控)
+
+## 开发与验证
+
+[![仓库校验与离线测试](https://github.com/haloerkay/personal_analysis/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/haloerkay/personal_analysis/actions/workflows/validate.yml)
+
+离线测试需要 Python、Git 和 Node.js。在仓库根目录运行以下命令。
+
+```bash
+python3 scripts/validate_repo.py
+python3 scripts/test_acceptance.py
+python3 scripts/test_slots.py
+python3 scripts/test_pulse.py
+python3 scripts/test_products.py
+node --check web/pulse.js
+node scripts/test_archive.mjs
+```
+
+完整测试清单见 [validate.yml](.github/workflows/validate.yml)。
+
+- 添加信源时，在 [config/sources.json](config/sources.json) 中设置[收录模式](docs/pulse.md#信源覆盖与证据要求)，用 [check_sources.py](scripts/check_sources.py) 检查连通性。
+- 行情标的见[关注清单](config/watchlist.json)和[行情脚本](scripts/market_snapshot.py)。工具栏目跟踪的仓库列在 [products.py](scripts/products.py) 的 `REPOS` 中。
+- [提示词](prompts/)和[复盘模板](knowledge/)可单独使用。
+
+## 许可
+
+项目代码和原创文档采用 [MITNC-1.0（MIT + No Claude）](LICENSE)，允许商用。授权范围不包括 Anthropic 及第 2 条列明的其他主体。第三方新闻和行情数据沿用各自的授权条款。
+
+© 2026 [haloerkay](https://github.com/haloerkay)
