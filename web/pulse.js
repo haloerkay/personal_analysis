@@ -689,7 +689,6 @@ function renderOverview(){
   const top=rows.get(issue.picks[0]);
   if(top){
    $('feature').hidden=false;
-   $('feature').classList.toggle('silicon',top.category===1&&/芯片|算力|半导体|晶圆|英伟达|HBM|台积电|GPU/i.test(top.title));
    $('leadCopy').replaceChildren(briefStory(top,d.categories[top.category],true,day));
   }
   panel.replaceChildren();
