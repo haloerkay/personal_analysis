@@ -32,6 +32,7 @@ jobs:
       - name: Check archive history, evidence, paid budget and MCP protocol offline
         run: |
           python scripts/test_pulse.py
+          python scripts/test_products.py
           node --check web/pulse.js
           node --check scripts/private.js
           node scripts/test_archive.mjs

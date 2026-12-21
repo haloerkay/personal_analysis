@@ -105,6 +105,7 @@ jobs:
       - name: Build Chinese brief, hotness index, archive & optional AI analysis
         if: steps.pulse_data.outputs.skip_run != 'true'
         env:
+          PRODUCTS_LIVE: "true"
           JIN10_SNAPSHOT: ${{ runner.temp }}/jin10-news.json
           BRIEF_SLOT: ${{ steps.pulse_data.outputs.slot }}
           GH_TOKEN: ${{ github.token }}

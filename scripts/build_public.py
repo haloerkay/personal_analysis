@@ -27,6 +27,7 @@ from analyze_public import (
     has_chinese,
 )
 from events import calendar
+import products
 from jin10_source import integrate as integrate_jin10
 from trending import trending
 from discovery import collect as collect_discovery
@@ -1170,7 +1171,9 @@ def main() -> None:
     hot_topics = build_hot_topics(rows)
     projects = trending(router)
     projects["reading"] = reading
-    translate_external_hot(external_hot, persist_cache=True, router=router)
+    product_cache = products.refresh(archive_out, now)
+    notes = products.release_notes(product_cache)
+    translate_external_hot(external_hot + notes, persist_cache=True, router=router)
     print("Public AI requests", router.calls, "DeepSeek requests", router.paid_calls)
     external_hot = select_external_hot_top(external_hot, limit=12)
     market = fetch_market_snapshot()
@@ -1229,6 +1232,7 @@ def main() -> None:
         "categories": TOPICS,
         "market": market,
         "projects": projects,
+        "products": products.build_products(archive_out, now, product_cache, notes),
         "overview": overview,
         "calendar": agenda,
         "pending": pending,

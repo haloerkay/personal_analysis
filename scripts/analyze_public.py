@@ -735,7 +735,7 @@ def translate_external_hot(ext_items: list[dict], persist_cache: bool = True, ro
     router = router or PublicModels()
     numbered = "\n".join(f"{idx}: {it['title']}" for idx, (_, it) in enumerate(missing))
     prompt = (
-        "把以下 Hacker News / Lobsters 英文科技标题忠实准确翻译成简洁中文（保留专业术语如 AI 模型名、公司名、代码名，不夸大、不删改事实）。\n"
+        "把以下英文科技标题和产品版本说明逐条忠实准确翻译成简洁中文（保留专业术语如 AI 模型名、公司名、代码名，不夸大、不删改事实）。\n"
         '仅输出 JSON 对象，key 为序号字符串，value 为中文标题，如 {"0":"...","1":"..."}。\n\n'
         + numbered
     )

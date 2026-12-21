@@ -17,6 +17,7 @@
 <div id="nav" role="tablist" aria-label="主导航">
   <button class="active" data-view="brief" role="tab">简报</button>
   <button data-view="feed" role="tab">动态</button>
+  <button data-view="tools" role="tab" aria-label="AI 工具与产品" aria-controls="toolsPanel">AI 工具<span>与产品</span></button>
   <button data-view="github" role="tab" aria-controls="githubPanel">发现</button>
   <button data-view="market" role="tab" aria-controls="marketPanel">市场</button>
   <button data-view="future" role="tab" aria-controls="agenda">日历</button>
@@ -35,9 +36,32 @@
 <div class="metrics"><span id="stamp"></span><b></b><span id="counts"></span></div></div>
 <span class="mark">脉动情报 · 每日精选</span></section>
 
+<section class="desk" id="toolsPanel" role="tabpanel" hidden>
+ <div class="explore-head">
+  <h2>AI 工具与产品</h2>
+  <input id="toolQuery" type="search" aria-label="搜索产品、模型或厂商" placeholder="搜索产品、模型或厂商">
+ </div>
+ <div id="toolTopics" class="seg" role="group" aria-label="产品分类"></div>
+ <div class="tool-layout" id="toolLayout">
+  <section id="toolStream" class="panel">
+   <div class="between tool-heading"><h3 id="toolHeading"></h3><small id="toolCount" aria-live="polite"></small></div>
+   <p id="toolStatus" hidden></p>
+   <div id="toolNews"></div>
+   <button id="toolMore" class="tool-more">更多更新 ↓</button>
+  </section>
+  <section id="ratesPanel" class="panel">
+   <div class="between"><h3 id="rateTitle">API 价格</h3>
+    <select id="rateOrder" aria-label="报价排序"><option value="created">最近上架</option><option value="input">输入价从低到高</option><option value="output">输出价从低到高</option></select>
+   </div>
+   <p id="rateStamp"></p>
+   <div id="rateList"></div>
+   <button class="tool-more" id="rateMore"></button>
+  </section>
+ </div>
+</section>
 <section id="githubPanel" class="desk" role="tabpanel" hidden>
  <div class="explore-head"><h2>技术发现</h2>
- <div class="seg" id="discoverTabs"><button data-mode="recommended">推荐</button><button class="on" data-mode="repos">开源项目</button><button data-mode="community">社区讨论</button><button data-mode="research">研究</button><button data-mode="products">产品</button></div></div>
+ <div class="seg" id="discoverTabs"><button data-mode="recommended">推荐</button><button class="on" data-mode="repos">开源项目</button><button data-mode="community">社区讨论</button><button data-mode="research">研究</button></div></div>
  <section id="externalHotPanel" class="ext-panel" hidden></section>
  <div id="researchList" class="panel" hidden></div>
  <div id="reposPanel">
