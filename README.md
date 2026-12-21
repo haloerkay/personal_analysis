@@ -2,7 +2,7 @@
 
 [Pulse 科技与市场简报](https://haloerkay.github.io/personal_analysis/) · [飞书配置与网页部署](docs/pulse.md)
 
-[五栏导航与历史归档](docs/pulse.md#五栏导航与历史数据) · [金十数据本机模式](docs/pulse.md#金十数据本机模式) · [改进方案](docs/pulse-improvement-plan.md)
+[五栏导航与历史归档](docs/pulse.md#五栏导航与历史数据) · [金十公开信源](docs/pulse.md#金十公开信源) · [改进方案](docs/pulse-improvement-plan.md)
 
 公开版通过 GitHub Actions 调度，早晚报计划于北京时间 07:23 和 19:53 启动，发布后按配置发送飞书卡片。精选提供核心事实与 AI 简析，另有未来七天重要日历、科技股行情和加密 ETF 资金流。网页使用公开订阅源，与各应用里的私人 AI 定时报告独立。行情任务同时检查漏发和漏更，详见[定时更新与补跑](docs/cron-setup.md)。
 

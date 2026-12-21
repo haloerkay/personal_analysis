@@ -435,7 +435,7 @@ def speed_read(picks, market):
     def moves(pairs):
         return "、".join(f"{label} {quotes[sym]['pct']:+.2f}%" for sym, label in pairs if sym in quotes)
     flows = (market.get("liquidity") or {}).get("flows") or []
-    bullets, ids = [], []
+    bullets, ids, sections = [], [], []
     for cat, label in enumerate(labels):
         hits = [p for p in picks if p["category"] == cat]
         sentences = []
@@ -461,8 +461,10 @@ def speed_read(picks, market):
             china = moves([("000300","沪深300"),("HSTECH","恒生科技")])
             if china:
                 sentences.append("最近交易日，"+china+"。")
+        sections.append({"category":cat, "label":label, "ids":[s["id"] for s in hits],
+                         "metrics":sentences[1:] if hits else list(sentences)})
         if not sentences:
             sentences.append("本期暂无通过筛选的新增材料。")
         bullets.append(f"【{label}】"+" ".join(sentences))
         ids.append(hits[0]["id"] if hits else None)
-    return {"headline":picks[0]["title"], "bullets":bullets, "ids":ids}
+    return {"headline":picks[0]["title"], "bullets":bullets, "ids":ids, "sections":sections}

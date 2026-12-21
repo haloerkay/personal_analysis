@@ -92,9 +92,20 @@ jobs:
           key: ai-analysis-cache-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ai-analysis-cache-
+      - name: Collect Jin10 news and economic data
+        if: steps.pulse_data.outputs.skip_run != 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          JIN10_TOKEN: ${{ secrets.JIN10_TOKEN }}
+        run: |
+          if [ -n "$JIN10_TOKEN" ]; then
+            python3 scripts/jin10_source.py "$RUNNER_TEMP/jin10-news.json"
+          fi
       - name: Build Chinese brief, hotness index, archive & optional AI analysis
         if: steps.pulse_data.outputs.skip_run != 'true'
         env:
+          JIN10_SNAPSHOT: ${{ runner.temp }}/jin10-news.json
           BRIEF_SLOT: ${{ steps.pulse_data.outputs.slot }}
           GH_TOKEN: ${{ github.token }}
           AI_CACHE_PATH: .cache/ai-analysis-cache.json

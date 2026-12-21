@@ -62,7 +62,7 @@
 <div class="body">
 <section>
 <div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析、标的或信源" aria-label="搜索关键词" id="search"><button id="cancel" type="button">取消</button></div>
-<div class="sectionTitle"><h2 id="heading">今日简报</h2><button class="small" id="share" type="button">分享本期</button></div>
+<div class="sectionTitle"><h2 id="heading">今日简报</h2><span id="dateStatus" class="date-status" hidden></span><button class="small" id="share" type="button">分享本期</button></div>
 
 <div id="issueBar" class="between"><select id="edition" aria-label="历史早晚报"><option value="">当前简报</option></select><span id="changeNote"></span></div>
 <section id="overviewPanel" class="overview-panel" hidden></section>
@@ -77,22 +77,26 @@
     </button>
     <button id="nextDay" class="icon-step" type="button" title="后一天" aria-label="后一天">›</button>
   </div>
-  <div class="seg" role="group" aria-label="快捷时间范围">
-    <button id="btnToday" class="on" type="button">今天</button>
-    <button id="btn24">近 24 小时</button><button id="btnWeek" type="button">近 7 日</button>
-  </div>
-  <div class="seg" role="group" aria-label="动态排序">
-    <button id="feedSortTime" class="on" type="button">最新</button>
-    <button id="feedSortHot" type="button">最热</button><button id="feedMulti">多源</button>
-  </div>
-  <button id="unreadToggle" class="mini-btn" type="button">只看未读</button>
-  <a class="outlink" href="https://flash.jin10.com/" target="_blank" rel="noreferrer noopener">金十快讯 ↗</a>
+  <button id="exitHistory" class="mini-btn" hidden>退出全部归档</button>
+  <select id="feedOrder" aria-label="动态排序">
+    <option value="time">最新</option><option value="hot">最热</option><option value="multi">多源</option>
+  </select>
+  <details id="feedOptions">
+   <summary><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 5h7m4 0h5M2 15h3m4 0h9"/><circle cx="11" cy="5" r="2"/><circle cx="7" cy="15" r="2"/></svg><span id="filterCount">筛选</span></summary>
+   <div class="filter-sheet">
+    <div class="between"><strong>筛选动态</strong><button id="resetFeed" class="small">重置</button></div>
+    <div id="switches"></div>
+    <label class="source-select">信源<select id="feedSource" aria-label="选择信源"><option value="">全部信源</option></select></label>
+    <button id="markDay">当天全部已读</button><button id="searchHistory">搜索全部归档</button>
+    <button id="applyFilters">完成</button>
+   </div>
+  </details>
   <button id="retryArchive" class="mini-btn" hidden>重新加载</button>
-  <span id="dateStatus" class="date-status"></span>
   <div id="calPopover" class="cal-popover" role="dialog" aria-label="选择历史日期" hidden></div>
 </div>
-
-<div id="feedOptions" class="pills" hidden></div><div id="filters"></div>
+<div id="activeFilters" hidden></div>
+<div id="filters"></div>
+<button id="pickToggle" hidden aria-expanded="false" aria-controls="list"></button>
 <div id="list" aria-live="polite"></div>
 <button id="more" hidden type="button">加载更多</button>
 </section>

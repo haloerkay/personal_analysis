@@ -162,3 +162,25 @@ assert not same_event(tokens("Michael Saylor 谈比特币"),tokens("Michael Sayl
 
 assert not same_event(tokens("谷歌发布 Gemini Live"),tokens("谷歌发布 Gemini Helium"))
 assert same_event(tokens("谷歌发布 Gemini Helium"),tokens("Google launches Gemini Helium"))
+
+from jin10_source import integrate
+from build_public import extract_tags, extract_tickers
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp)/"source.json"
+    flash = dict(time=now.isoformat(),url="https://flash.jin10.com/detail/123",content="【美联储利率决议】金十数据12月20日讯，利率维持不变。")
+    news = dict(time=now.isoformat(),url="https://xnews.jin10.com/details/321",title="台积电公布晶圆厂计划",introduction="公司确认新进展。")
+    calendar = dict(pub_time="2026-12-20 07:00",title="测试经济数据",previous="0.5",actual=0,star=4)
+    with patch.dict(os.environ, JIN10_SNAPSHOT=str(path)):
+        states = []
+        fresh,events,ok = integrate([],states,now,extract_tags,extract_tickers)
+        assert not fresh and not ok and all(s["status"]=="failed" for s in states)
+        path.write_text(json.dumps(dict(list_flash=[flash, flash, dict(flash,url="https://flash.jin10.com/detail/124",content="加密开行冷链班列")],
+            list_news=[news,dict(news,url="https://example.org/bad")],list_calendar=[calendar,calendar])))
+        states = []
+        fresh,events,ok = integrate([],states,now,extract_tags,extract_tickers)
+        assert ok and len(events)==1 and events[0]["actual"]=="0"
+        assert len(fresh)==2 and {s["category"] for s in fresh}=={1,3}
+        assert all(s["count"]==1 and s["status"]=="ok" for s in states)
+        assert all("analysis" not in s for s in fresh)
+        assert fresh[-1]["title"]=="美联储利率决议" and fresh[-1]["summary"]=="利率维持不变。"
+print("Jin10 public news, attribution, topic exclusions, deduplication, calendar and fallback passed.")

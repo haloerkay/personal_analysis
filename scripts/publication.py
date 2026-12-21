@@ -65,7 +65,7 @@ def compare_edition(root, rows):
     if not editions:
         return None
     prior = json.loads((root / "editions" / (editions[0] + ".json")).read_text())
-    versions = {r["id"]: r.get("revision") for r in prior["stories"]}
+    versions = {r["id"]: r.get("revision") for r in prior["stories"] if r["id"] in prior["picks"]}
     return {"slot": prior["slot"],
             "added": [r["id"] for r in rows if r["id"] not in versions],
             "updated": [r["id"] for r in rows if r["id"] in versions and r.get("revision") != versions[r["id"]]]}
@@ -83,7 +83,8 @@ def record_edition(root, feed):
     rows = {s["id"]: s for s in feed["stories"]}
     snapshot = {k: feed[k] for k in ("slot", "generated", "overview", "picks", "sources")}
     snapshot["changes"] = feed.get("changes")
-    snapshot["stories"] = [rows[k] for k in feed["picks"]]
+    updates = [key for section in (feed.get("overview") or {}).get("sections",[]) for key in section.get("updates",[])]
+    snapshot["stories"] = [rows[k] for k in dict.fromkeys(feed["picks"] + updates)]
     write_json(target, snapshot)
     write_json(folder / "index.json", sorted(set(history(root)) | {slot}, reverse=True))
 

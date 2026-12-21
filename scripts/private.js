@@ -97,8 +97,9 @@
   }catch(e){if(id===request)note.textContent=e.message||'暂时无法连接金十'}
  }
  const entry=(name,title,args,brief)=>button(title+' · 本机',()=>open(name,title,args,brief));
- $('issueBar').append(entry('list_flash','金十要点',{},true));
- $('dateBar').prepend(entry('list_flash','金十快讯'),entry('list_news','金十资讯'));
+ const more=el('details');
+ more.append(el('summary','mini','金十实时查询 · 本机'),entry('list_flash','金十快讯'),entry('list_news','金十资讯'));
+ $('searchHistory').after(more);
  $('marketRefresh').before(entry('get_quote','金十行情',{code:'XAUUSD'}));
  const cal=entry('list_calendar','金十日历');
  $('agenda').before(cal);

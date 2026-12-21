@@ -27,6 +27,7 @@ from analyze_public import (
     has_chinese,
 )
 from events import calendar
+from jin10_source import integrate as integrate_jin10
 from trending import trending
 from discovery import collect as collect_discovery
 from brief import prepare, speed_read
@@ -1131,6 +1132,14 @@ def main() -> None:
     pending = len(rows)
     rows = [r for r in rows if r.get("translated") and has_chinese(r["title"])]
     pending -= len(rows)
+    # Collect authorized site-only items after all story analysis and translation.
+    jin10 = integrate_jin10(rows, states, now, extract_tags, extract_tickers)
+    if jin10:
+        fresh, indicators, calendar_ok = jin10
+        link_events(fresh,archive_out,now)
+        attach_hot_scores(fresh, now, [], [])
+        rows.extend(fresh)
+        rows.sort(key=lambda r:r["time"],reverse=True)
     counts = Counter(r["source"] for r in rows)
     for row in rows:
         if not has_chinese(row["summary"]):
@@ -1149,6 +1158,17 @@ def main() -> None:
     market = fetch_market_snapshot()
     agenda = calendar(datetime.now(CST))
     overview = speed_read(top, market)
+    if jin10:
+        agenda["indicators"] = indicators
+        if not calendar_ok:
+            agenda["missing"].append("金十数据")
+        for section in overview["sections"]:
+            matching = [r for r in fresh if r["category"]==section["category"]
+                        and now-datetime.fromisoformat(r["time"])<timedelta(hours=24)]
+            if matching:
+                focus = re.compile(r"OpenAI|Anthropic|DeepSeek|英伟达|HBM|出口管制|美光|台积电|美联储|央行|通胀|非农|ETF|利率",re.I)
+                matching.sort(key=lambda r:(bool(focus.search(r["title"])),r["time"]),reverse=True)
+                section["updates"] = [r["id"] for r in matching[:max(1, 3-len(section["ids"]))]]
     if not agenda["events"] and agenda["missing"]:
         print("Calendar incomplete")
 
@@ -1180,7 +1200,7 @@ def main() -> None:
     write_json(logs_path,logs)
     data = {
         "health_history":logs[-24:],
-        "usage": {"requests":router.calls,"paid":router.paid_calls,"candidates":len(candidates),"visible":len(public_rows),
+        "usage": {"requests":router.calls,"paid":router.paid_calls,"candidates":len(candidates)+(len(fresh) if jin10 else 0),"visible":len(public_rows),
                   "analyzed":sum(bool(r.get("analysis")) for r in public_rows)},
         "market_history": market_history(archive_out, market),
         "editions": history(archive_out.parent),

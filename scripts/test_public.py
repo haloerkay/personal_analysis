@@ -399,6 +399,15 @@ from build_public import relevant, CONFIG
 
 enabled = {s["id"]: s.get("mode", "core") for s in CONFIG["sources"] if s.get("enabled", True)}
 assert not {"marketwatch", "chinanews_finance"} & enabled.keys()
+from jin10_source import NAMES
+enabled.update(dict.fromkeys(NAMES, "focused"))
+for s in feed["stories"]:
+    if s["source"] in NAMES:
+        assert not s.get("analysis") and s["id"] not in feed["picks"]
+        assert s["url"] not in card_json and s["translated"]
+assert all(row["source"]=="金十数据" and 0<=row["star"]<=5 for row in feed["calendar"].get("indicators",[]))
+assert {k for section in feed["overview"]["sections"] for k in section["ids"]} == set(feed["picks"])
+assert all(k in {s["id"] for s in feed["stories"]} for group in feed["overview"]["sections"] for k in group.get("updates",[]))
 assert all(enabled[x["source"]] not in {"lead", "trial", "reading"} for x in feed["stories"])
 assert not relevant(dict(event, orig_title="4 - NVIDIA"), "core")
 assert not relevant(dict(event, source="ft_tech", orig_title="An OpenAI movie"), "focused")
