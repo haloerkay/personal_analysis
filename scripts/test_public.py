@@ -375,7 +375,11 @@ print("Short Chinese analysis, evidence gates and calendar tests passed.")
 assert len(feed["overview"]["bullets"]) == 4
 assert all(not i or i in feed["picks"] for i in feed["overview"]["ids"])
 assert "今日一页纸总览" in card_json
-assert "3 分钟速读" in (directory/"pulse.js").read_text(encoding="utf-8")
+page_js = (directory/"pulse.js").read_text(encoding="utf-8")
+assert "今日要闻" in page_js and 'id="feature"' in index_html
+assert all(f'id="{key}"' in index_html for key in ("ring", "legend", "sideTopics", "quality", "sources"))
+assert "内容质量与 AI 用量" in page_js
+assert "brief-stats" not in page_js and "marketBySymbol" not in page_js
 assert 'data-view="future" role="tab" aria-controls="agenda">日历</button>' in index_html
 assert index_html.index('id="agenda"') < index_html.index('class="body"')
 assert 'data-view="market" role="tab" aria-controls="marketPanel">市场</button>' in index_html

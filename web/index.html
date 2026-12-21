@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101516">
+<meta name="theme-color" content="#fdfefe">
 <meta name="referrer" content="no-referrer">
 <title>脉动情报 · AI 科技与市场投研简报</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2321e3af'/%3E%3Cpath d='M3 17h7l4-10 5 18 3-8h7' stroke='%23141820' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232661ee'/%3E%3Cpath d='M3 17h7l4-10 5 18 3-8h7' stroke='%23ffffff' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="pulse.css">
 <script defer src="feed.js"></script>
 <script defer src="pulse.js"></script>
 </head>
 <body>
 <header><nav class="wrap">
-<a class="logo" href="./index.html" aria-label="脉动情报首页"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#56e5b5"/><path d="M5 19h7l4-11 5 20 3-9h7" fill="none" stroke="#10231f" stroke-width="3" stroke-linejoin="round"/></svg>脉动情报</a>
+<a class="logo" href="./index.html" aria-label="脉动情报首页"><svg aria-hidden="true" viewBox="0 0 36 36"><defs><linearGradient id="logo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#50b5ff"/><stop offset=".6" stop-color="#2663ef"/><stop offset="1" stop-color="#2441ca"/></linearGradient></defs><rect width="36" height="36" rx="11" fill="url(#logo)"/><path d="M5 19h6l4-11 5 20 4-12 2 3h5" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none"/></svg>脉动情报</a>
 <div id="nav" role="tablist" aria-label="主导航">
   <button class="active" data-view="brief" role="tab">简报</button>
   <button data-view="feed" role="tab">动态</button>
@@ -23,18 +23,68 @@
   <button data-view="future" role="tab" aria-controls="agenda">日历</button>
 </div>
 <div class="actions">
-  <button id="savedBtn" class="saved-btn" type="button" title="我的收藏" aria-label="我的收藏"><span id="savedBadge" class="saved-badge" hidden>0</span></button>
   <button id="searchOpen" type="button" title="搜索新闻（快捷键 /）" aria-label="搜索"></button>
+  <button id="savedBtn" class="saved-btn" type="button" title="我的收藏" aria-label="我的收藏"><span id="savedBadge" class="saved-badge" hidden>0</span></button>
   <button id="theme" type="button" title="切换明暗主题" aria-label="切换明暗主题"></button>
 </div>
 </nav></header>
 <main class="wrap">
-<section class="hero">
-<canvas id="mesh" aria-hidden="true"></canvas>
-<div class="copy"><div class="date"><i></i><span id="date">每日情报简报</span></div>
-<h1>AI 与市场投研简报</h1>
-<div class="metrics"><span id="stamp"></span><b></b><span id="counts"></span></div></div>
-<span class="mark">脉动情报 · 每日精选</span></section>
+<div id="issueBar" hidden>
+ <div class="date"><strong id="date"></strong><span id="weekday"></span></div>
+ <select id="edition" aria-label="历史早晚报"><option value="">当前简报</option></select>
+ <span id="stamp"></span><button class="small" id="share" type="button" aria-label="分享本期" title="分享本期"></button>
+</div>
+<section id="feature" hidden>
+ <svg class="art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 355" aria-hidden="true">
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e3fbff"/><stop offset=".5" stop-color="#88bfff"/><stop offset="1" stop-color="#405df0"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#82cfff"/><stop offset=".5" stop-color="#3e75e9"/><stop offset=".51" stop-color="#2546c4"/><stop offset="1" stop-color="#96c3ff"/></linearGradient>
+<linearGradient id="die" x2="1" y2="1"><stop stop-color="#54d6ff"/><stop offset=".6" stop-color="#3862ea"/><stop offset="1" stop-color="#193acb"/></linearGradient>
+<radialGradient id="haze"><stop stop-color="#5c96ff" stop-opacity=".28"/><stop offset="1" stop-color="#badbff" stop-opacity="0"/></radialGradient>
+<radialGradient id="fade"><stop offset=".33" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+<mask id="wash"><ellipse cx="275" cy="185" rx="270" ry="170" fill="url(#fade)"/></mask>
+<pattern id="g" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#7ca5f1" stroke-width=".6"/><circle cx="0" cy="0" r="1.6" fill="#638bdf"/></pattern>
+<pattern id="micro" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 7V0H7" stroke="#e0feff" opacity=".5" stroke-width=".8" fill="none"/></pattern>
+</defs>
+<ellipse cx="279" cy="207" rx="254" ry="146" fill="url(#haze)"/>
+<g mask="url(#wash)">
+ <g transform="matrix(1 .52 -1 .52 278 221)">
+  <rect x="-300" y="-300" width="600" height="600" fill="url(#g)"/>
+  <g id="wires" stroke="#4785ed" fill="none" stroke-width=".9">
+   <path d="M73-50h32l20 20h55 M73-40h29l20 20h42 M73-30h25l20 20h85 M73-20h23l20 20h40 M73-10h18l20 20h72 M73 0h16l20 20h55 M73 10h14l20 20h104 M73 20h11l20 20h88 M73 30h9l20 20h60"/>
+   <g fill="#5793ff">
+    <circle cx="180" cy="-30" r="2"/><circle cx="164" cy="-20" r="2"/><circle cx="203" cy="-10" r="2"/>
+    <circle cx="156" cy="0" r="2"/><circle cx="183" cy="10" r="2"/><circle cx="164" cy="20" r="2"/>
+    <circle cx="211" cy="30" r="2"/><circle cx="192" cy="40" r="2"/><circle cx="162" cy="50" r="2"/>
+   </g>
+  </g>
+  <use href="#wires" transform="rotate(90)"/><use href="#wires" transform="rotate(180)"/><use href="#wires" transform="rotate(270)"/>
+ </g>
+</g>
+<defs>
+ <g id="layer">
+  <path d="M-130 0 0 67.6 130 0v8L0 75.6-130 8Z" fill="url(#edge)" stroke="#4a7dee" stroke-width=".7"/>
+  <g transform="matrix(1 .52 -1 .52 0 0)">
+   <rect x="-65" y="-65" width="130" height="130" fill="url(#face)" stroke="white" stroke-width="1.5"/>
+   <path d="M-54-58H54M-54 58H54M-58-54V54M58-54V54" stroke="#defaff" stroke-dasharray="1.6 3.4" stroke-width="7"/>
+   <rect x="-51" y="-51" width="102" height="102" fill="url(#micro)" stroke="#bee6ff"/>
+  </g>
+ </g>
+</defs>
+<use href="#layer" transform="translate(278 222) scale(1.18)" opacity=".5"/>
+<use href="#layer" transform="translate(278 202) scale(1.15)"/>
+<use href="#layer" transform="translate(278 183) scale(1.11)"/>
+<use href="#layer" transform="translate(278 151) scale(1.09)" opacity=".9"/>
+<use href="#layer" transform="translate(278 124)"/>
+<g transform="matrix(1 .52 -1 .52 278 124)">
+ <rect x="-49" y="-49" width="98" height="98" fill="url(#die)" stroke="#ddfaff" stroke-width="2"/>
+ <rect x="-48" y="-48" width="96" height="96" fill="url(#micro)"/>
+ <path class="chip" d="M-42-42h30v30h-30Z M-7-42h48V6H-7Z M-42-7h30v30h-30Z M-42 28h13v13h-13Z M-6 12h29v29H-6Z M28 12h13v13H28Z" stroke="#c5ebff" fill="#153fdc" fill-opacity=".28"/>
+ <path class="pulse" d="M-35 0H-18L-8-27 7 29 18-5 23 0H36" stroke="#e3faff" stroke-width="6" stroke-linejoin="round" fill="none"/>
+</g>
+</svg>
+ <div id="leadCopy"></div>
+</section>
 
 <section class="desk" id="toolsPanel" role="tabpanel" hidden>
  <div class="explore-head">
@@ -60,35 +110,35 @@
  </div>
 </section>
 <section id="githubPanel" class="desk" role="tabpanel" hidden>
- <div class="explore-head"><h2>技术发现</h2>
+ <div class="explore-head"><h2>发现</h2>
  <div class="seg" id="discoverTabs"><button data-mode="recommended">推荐</button><button class="on" data-mode="repos">开源项目</button><button data-mode="community">社区讨论</button><button data-mode="research">研究</button></div></div>
  <section id="externalHotPanel" class="ext-panel" hidden></section>
  <div id="researchList" class="panel" hidden></div>
  <div id="reposPanel">
- <div class="explore-head"><div><h2>GitHub 热门项目</h2><p id="ghStamp"></p></div>
+ <div class="explore-head"><div><h3>GitHub 热门项目</h3><p id="ghStamp"></p></div>
  <div class="switches"><div class="seg" id="ghPeriod"><button data-choice="daily">今日</button><button data-choice="weekly">本周</button></div>
  <div class="seg" id="ghOrder"><button data-choice="gain">新增星标</button><button data-choice="stars">总星标</button></div></div></div>
  <p id="ghReading" hidden></p>
  <div id="repos"></div>
- <p class="hint">按 GitHub Trending 入榜项目排序。新增星标与累计星标分列，项目简介基于仓库描述，未经安装实测。</p></div>
+ </div>
 </section>
 <section id="agenda" class="panel agenda" role="tabpanel" aria-label="未来七天重要事件" hidden></section>
-<section id="marketPanel" class="market-panel" role="tabpanel" aria-label="市场与资金温度计" hidden>
+<section id="marketPanel" class="market-panel" role="tabpanel" aria-label="市场行情" hidden>
 <div class="between market-head">
-<h3>市场与资金温度计 <span class="mini">含链上稳定币与资金费率</span></h3>
-<div class="market-controls"><button id="marketRefresh" class="mini-btn" type="button">刷新行情</button><div id="marketTabs"></div></div>
+<h2>市场行情</h2>
+<div class="market-controls"><span id="marketNote" class="mini"></span><button id="marketRefresh" class="mini-btn" type="button">刷新行情</button></div>
 </div>
+<div id="marketTabs"></div>
 <div id="marketStrip" class="market-strip"></div>
 <div id="liqStrip" class="liq-strip" hidden></div>
-<div id="flowTrend" class="pills"></div><div id="coinTrends"></div><p id="marketNote" class="market-note"></p>
+<div id="flowTrend" class="pills"></div><div id="coinTrends"></div>
 </section>
 
 <div class="body">
 <section>
-<div id="searchBox" hidden><input type="search" placeholder="搜索中文标题、AI 总结、分析、标的或信源" aria-label="搜索关键词" id="search"><button id="cancel" type="button">取消</button></div>
-<div class="sectionTitle"><h2 id="heading">今日简报</h2><span id="dateStatus" class="date-status" hidden></span><button class="small" id="share" type="button">分享本期</button></div>
-
-<div id="issueBar" class="between"><select id="edition" aria-label="历史早晚报"><option value="">当前简报</option></select><span id="changeNote"></span></div>
+<div id="searchBox" hidden><input type="search" placeholder="搜索标题、摘要、标的或信源" aria-label="搜索关键词" id="search"><button id="cancel" type="button">取消</button></div>
+<div class="sectionTitle"><h2 id="heading">今日简报</h2><span id="dateStatus" class="date-status" hidden></span><a class="small" id="allNews" href="#feed">全部动态 →</a></div>
+<div id="changeNote" class="mini" hidden></div>
 <section id="overviewPanel" class="overview-panel" hidden></section>
 
 <div id="dateBar" class="date-bar" hidden>
@@ -125,14 +175,12 @@
 <button id="more" hidden type="button">加载更多</button>
 </section>
 <aside>
-<section id="upcoming" class="panel" hidden></section>
 <section class="panel"><div class="between"><h3>当前视图分布</h3><span id="distLabel" class="mini">今日精选</span></div><div class="graph"><div id="ring"><div><strong id="number"></strong><span>篇报道</span></div></div><div id="legend"></div></div></section>
-<section class="panel" id="sideTopicsPanel" hidden><div class="between"><h3>焦点话题</h3><span class="mini">点击筛选</span></div><div id="sideTopics" class="topic-chips"></div></section>
+<section class="panel" id="sideTopicsPanel" hidden><div class="between"><h3>焦点话题</h3></div><div id="sideTopics" class="topic-chips"></div></section>
 <details class="panel" id="quality"></details>
 <details class="panel"><summary>信源状态</summary><div class="between"><span id="health" class="mini"></span></div><div id="sources"></div><button class="small" id="showAll" type="button"></button></details>
-<div class="hint">新闻全天按小时更新，早晚报计划在北京时间 07:23 和 19:53 生成。行情每半小时尝试更新。页面可见时每 5 分钟检查新闻、每 10 分钟检查行情。实际发布时间以页面时间戳为准。精选提供中文摘要与简析。日历以官方公告为准，行情可能延迟。仅供公开研究参考，不构成投资建议。</div>
+<section id="upcoming" class="panel" hidden></section>
 </aside></div>
-<footer>脉动情报 &nbsp;/&nbsp; 公开科技与市场投研雷达（全中文展示） <span>收藏与已读仅保存在当前浏览器</span></footer>
 </main>
 <dialog id="detail"><button aria-label="关闭弹窗" class="x" id="close" type="button">×</button><div id="inside"></div></dialog>
 <div id="toast" role="status" hidden></div></body></html>
