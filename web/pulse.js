@@ -853,13 +853,23 @@ function renderTopicChips(container,withLabel=false){
 
 function sourcePanel(){
  $('sources').replaceChildren();
- const sorted=[...d.sources].sort((a,b)=>Number(a.status==='ok')-Number(b.status==='ok')||b.count-a.count);
- for(const s of expanded?sorted:sorted.slice(0,6)){
+ const mkBtn=s=>{
   const b=el('button','source'+(src===s.id?' active':''));b.type='button';const good=s.status==='ok';
   b.append(s.name,el('small','',good?s.count+' 篇':s.error||'未获取'),el('i',good?'ok':'ok fail'));
-  b.onclick=()=>choose(-1,s.id);$('sources').append(b)
+  b.onclick=()=>choose(-1,s.id);return b;
+ };
+ const main=[...d.sources].filter(s=>s.status!=='ok'||s.count>0)
+  .sort((a,b)=>Number(a.status==='ok')-Number(b.status==='ok')||b.count-a.count);
+ const quiet=[...d.sources].filter(s=>s.status==='ok'&&!s.count)
+  .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+ for(const s of expanded?main:main.slice(0,6))$('sources').append(mkBtn(s));
+ if(expanded&&quiet.length){
+  const box=el('details','quiet-sources');
+  box.append(el('summary','hint','低频守望源（'+quiet.length+' 个正常 · 暂无新文）'));
+  for(const s of quiet)box.append(mkBtn(s));
+  $('sources').append(box);
  }
- $('showAll').textContent=expanded?'收起信源 ↑':'查看全部 '+d.sources.length+' 个信源 ↓'
+ $('showAll').textContent=expanded?'收起信源 ↑':'查看全部 '+main.length+' 个活跃信源'+(quiet.length?'（+'+quiet.length+' 守望）':'')+' ↓';
 }
 $('showAll').onclick=()=>{expanded=!expanded;sourcePanel()};
 function choose(i,id=''){archiveSearch=null;view='feed';dateMode='week';cat=i;src=id;topicQuery='';$('search').value='';limit=12;syncDateBar();render();$('heading').scrollIntoView({block:'start'})}

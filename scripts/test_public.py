@@ -434,7 +434,7 @@ from analyze_public import PublicModels
 from build_public import relevant, CONFIG
 
 enabled = {s["id"]: s.get("mode", "core") for s in CONFIG["sources"] if s.get("enabled", True)}
-assert not {"marketwatch", "chinanews_finance", "meituan_tech", "ms_research", "wscn_lives", "cnbc_top", "panews", "dl_news", "coindesk", "glassnode_research", "coinmetrics_sub", "arthur_hayes", "a16zcrypto", "vitalik_eth"} & enabled.keys()
+assert not {"marketwatch", "chinanews_finance", "meituan_tech", "ms_research", "wscn_lives", "cnbc_top", "amd_ir", "ruanyf_weekly", "hello_github", "hf_meta_llama", "hf_papers", "arxiv_ai", "cursor_updates", "sol_status", "ethereum_blog", "anthropic_eng_mirror", "the_verge_ai", "scmp_tech", "panews", "dl_news", "coindesk", "glassnode_research", "coinmetrics_sub", "arthur_hayes", "a16zcrypto", "vitalik_eth"} & enabled.keys()
 from jin10_source import NAMES
 enabled.update(dict.fromkeys(NAMES, "focused"))
 for s in feed["stories"]:
