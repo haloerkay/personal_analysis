@@ -45,7 +45,7 @@ CONFIG = load_json(ROOT / "config/sources.json")
 
 BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 CN_SOURCE_IDS = {"infoq_cn", "panews", "qbit", "wscn_articles", "wscn_lives", "chinanews_finance"}
-OFFICIAL_IDS = {"sol_status", "gh_changelog", "fed_policy", "bea_news", "openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth", "openai_math", "anthropic_rattle", "gh_lab_repos"}
+OFFICIAL_IDS = {"sol_status", "gh_changelog", "fed_policy", "bea_news", "bis_press", "hkex_en", "amd_ir", "openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news", "fed_press", "hf_blog", "ethereum_blog", "vitalik_eth", "openai_math", "anthropic_rattle", "gh_lab_repos"}
 
 TOPICS = ["AI 科技", "芯片与美股", "加密市场", "宏观经济"]
 
@@ -195,6 +195,10 @@ def extract_tags(sid: str, title: str) -> list[int]:
         return [0] if re.search("Copilot|agent|model|Claude|Codex", title, re.I) else []
     if sid == "fed_press":
         return [3] if FED_ALLOW.search(title) else []
+    if sid == "bis_press":
+        return [3] if re.search(r"central bank|monetary|interest rate|inflation|liquidity|stability|payment|CBDC|credit|Basel|policy|FX|bond|debt|report|speech|BIS", title, re.I) else []
+    if sid == "hkex_en":
+        return [3] if re.search(r"index|Hang Seng|HSTECH|ETF|IPO|listing|Connect|derivatives|futures|market|trading|settlement|clearing|rule|consult|data|China|HK|semiconductor|manufacturing|AI\b", title, re.I) else []
     if sid == "scmp_tech" and not SCMP_ALLOW.search(title):
         return []
     if sid == "chinanews_finance" and not CHINANEWS_ALLOW.search(title):
@@ -214,7 +218,7 @@ def extract_tags(sid: str, title: str) -> list[int]:
 
     if sid.startswith("sec_") and 1 not in tags:
         tags.insert(0, 1)
-    elif sid in ("nvidia_news", "semianalysis") and 1 not in tags:
+    elif sid in ("nvidia_news", "amd_ir", "semianalysis", "semieng") and 1 not in tags:
         tags.insert(0, 1)
     elif sid in CRYPTO_SOURCE_IDS:
         return [2] if is_major_crypto_news(title) else []
@@ -1026,6 +1030,12 @@ def relevant(row, mode):
         return bool(ENGINEERING.search(title))
     if sid == "fed_press":
         return bool(POLICY.search(title))
+    if sid == "bis_press":
+        return bool(re.search(r"central bank|monetary|interest rate|inflation|liquidity|stability|CBDC|Basel|credit|FX|debt|policy", title, re.I))
+    if sid == "hkex_en":
+        return bool(re.search(r"index|ETF|IPO|listing|Connect|futures|derivatives|trading|clearing|rule|consult|manufacturing|tech", title, re.I))
+    if sid == "semieng":
+        return bool(re.search(r"HBM|DRAM|NAND|foundry|lithography|packaging|EUV|chiplet|TSMC|ASML|Nvidia|AMD|Micron|Intel|AI\s+chip|data center|inference|memory|node|2nm|3nm|wafer|photonics", title, re.I))
     if sid in CRYPTO_SOURCE_IDS:
         return is_major_crypto_news(title)
     if CRYPTO.search(title) and CRYPTO_NOISE.search(title) and not (AI.search(title) or CHIPS.search(title)):

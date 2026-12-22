@@ -183,4 +183,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all(s["count"]==1 and s["status"]=="ok" for s in states)
         assert all("analysis" not in s for s in fresh)
         assert fresh[-1]["title"]=="美联储利率决议" and fresh[-1]["summary"]=="利率维持不变。"
+        many = [dict(flash, url=f"https://flash.jin10.com/detail/{200+i}", content=f"【国际原油价格变动第{i}报】金十数据12月20日讯，行情波动。") for i in range(12)]
+        many.append(dict(flash, url="https://flash.jin10.com/detail/999", content="【美联储公布最新利率决议】金十数据12月20日讯，利率维持不变。"))
+        path.write_text(json.dumps(dict(list_flash=many, list_news=[], list_calendar=[])))
+        cap_states = []
+        capped, _, _ = integrate([], cap_states, now, extract_tags, extract_tickers)
+        assert len(capped) == 10 and any("美联储" in x["title"] for x in capped)
 print("Jin10 public news, attribution, topic exclusions, deduplication, calendar and fallback passed.")

@@ -12,6 +12,8 @@ from jin10 import Jin10
 from publication import write_json
 
 NAMES = {"jin10_flash":"金十快讯", "jin10_news":"金十资讯"}
+FLASH_CAP = 10
+FLASH_PRIORITY = re.compile(r"美联储|央行|降息|加息|降准|CPI|PCE|非农|GDP|利率|关税|出口管制|OpenAI|Anthropic|DeepSeek|英伟达|NVDA|美光|台积电|HBM|标普500|纳指|道指|上证|沪深300|恒生", re.I)
 MACRO = re.compile(r"美元指数|黄金|白银|外汇|原油|欧佩克|OPEC|布伦特|美股|股指期货|美指|金价|油价|金银|日经|人民币|标普|道指|PMI|PPI|GDP|经济数据|就业|失业率|零售销售|LPR|财新|降准|欧洲央行",re.I)
 IGNORE = re.compile(r"扫码|点击查看|立即订阅|广告推广|金十图示|排行一览|财经早餐|期货早餐|要闻速递|会员专享|金十VIP|点击进入|直播中|点击收听|金十数据APP",re.I)
 
@@ -118,6 +120,7 @@ def integrate(rows,states,now,tags_for,symbols_for):
         tool = sid.replace("jin10_", "list_")
         state = dict(id=sid,name=NAMES[sid],status="ok" if tool in data else "failed",mode="focused",count=0)
         states.append(state)
+        picked = []
         for item in data.get(tool,[]):
             try:
                 r = article(item,sid,now,tags_for,symbols_for)
@@ -139,8 +142,12 @@ def integrate(rows,states,now,tags_for,symbols_for):
             if other and (other["summary"]==r["summary"] or (len(key)>=10 and other["source"]!=sid)):
                 continue
             seen[key] = r
-            fresh.append(r)
-            state["count"] += 1
+            picked.append(r)
+        if sid == "jin10_flash" and len(picked) > FLASH_CAP:
+            picked.sort(key=lambda r: (bool(FLASH_PRIORITY.search(r["title"])), r["time"]), reverse=True)
+            picked = picked[:FLASH_CAP]
+        fresh.extend(picked)
+        state["count"] = len(picked)
     events = {}
     for item in data.get("list_calendar",[]):
         try:
