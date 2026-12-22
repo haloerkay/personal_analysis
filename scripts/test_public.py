@@ -347,8 +347,7 @@ from datetime import datetime, timedelta
 from brief import valid
 from events import parse_bea, parse_bls, parse_fed
 from market_snapshot import YAHOO_SYMBOLS
-assert {"^ICESEMIT", "^GSPC", "^NDX", "^IXIC", "^DJI", "BTC-USD", "ETH-USD", "SOL-USD"}.issubset({s[1] for s in YAHOO_SYMBOLS})
-assert not {"NVDA", "MU", "ANT", "SOXL", "AMD", "AVGO", "TSM", "ASML", "MSFT", "GOOGL", "AMZN", "META", "AAPL"} & {s[1] for s in YAHOO_SYMBOLS}
+assert {s[1] for s in YAHOO_SYMBOLS} == {"GC=F", "^TNX", "CNY=X", "^GSPC", "^NDX", "^DJI", "BTC-USD", "ETH-USD", "SOL-USD"}
 assert all(has_chinese(row["title"]) and has_chinese(row["summary"]) for row in feed["stories"])
 selected = {r["id"]: r for r in feed["stories"] if r["id"] in feed["picks"]}
 assert all(x["analysis"] and 4 <= len(x["analysis"]["impact"]) <= 105 for x in selected.values())

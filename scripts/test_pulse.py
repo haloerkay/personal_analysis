@@ -138,8 +138,7 @@ from tracking import market_history
 from urllib.error import HTTPError
 
 syms = {s[1] for s in YAHOO_SYMBOLS}
-assert {"^GSPC", "^NDX", "^IXIC", "^DJI", "BTC-USD", "ETH-USD", "SOL-USD"}.issubset(syms)
-assert not {"NVDA", "MU", "ANT", "SOXL"} & syms
+assert syms == {"GC=F", "^TNX", "CNY=X", "^GSPC", "^NDX", "^DJI", "BTC-USD", "ETH-USD", "SOL-USD"}
 with tempfile.TemporaryDirectory() as mtmp:
     hist = market_history(Path(mtmp), {"updated": "2026-12-22 20:00", "items": [{"symbol": "^DJI", "price": 49800.0}]})
     assert hist["2026-12-22"]["^DJI"] == 49800.0

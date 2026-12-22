@@ -18,16 +18,11 @@ from common import CST
 
 YAHOO_SYMBOLS = [
     ("global", "GC=F", "黄金期货"),
-    ("global", "SI=F", "白银期货"),
-    ("global", "CL=F", "WTI 原油期货"),
-    ("global", "DX-Y.NYB", "美元指数"),
     ("global", "^TNX", "美债 10 年收益率 (%)"),
     ("global", "CNY=X", "美元 / 人民币"),
     ("us", "^GSPC", "标普500"),
     ("us", "^NDX", "纳指100"),
-    ("us", "^IXIC", "纳斯达克综合"),
     ("us", "^DJI", "道琼斯指数"),
-    ("us", "^ICESEMIT", "纽约半导体总回报"),
     ("crypto", "BTC-USD", "BTC"),
     ("crypto", "ETH-USD", "ETH"),
     ("crypto", "SOL-USD", "SOL"),
@@ -95,7 +90,7 @@ def _fetch_yahoo_one(item: tuple[str, str, str]) -> dict | None:
 
 
 def _fetch_sina_cn_hk() -> list[dict]:
-    url = "https://hq.sinajs.cn/list=sh000001,sz399001,sh000300,sz399006,sh000688,rt_hkHSI,rt_hkHSTECH"
+    url = "https://hq.sinajs.cn/list=sh000001,sh000300,rt_hkHSI,rt_hkHSTECH"
     try:
         req = urllib.request.Request(
             url,
@@ -109,10 +104,7 @@ def _fetch_sina_cn_hk() -> list[dict]:
     rows: list[dict] = []
     mapping = {
         "sh000001": ("000001", "上证指数", 2, 3, 30, 31),
-        "sz399001": ("399001", "深证成指", 2, 3, 30, 31),
         "sh000300": ("000300", "沪深300", 2, 3, 30, 31),
-        "sz399006": ("399006", "创业板指", 2, 3, 30, 31),
-        "sh000688": ("000688", "科创50", 2, 3, 30, 31),
     }
     hk_mapping = {
         "rt_hkHSI": ("HSI", "恒生指数"),

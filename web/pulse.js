@@ -309,7 +309,7 @@ function renderHealth(){
 renderHealth();
 
 function tickerDisplayName(sym){
- return {'BTC-USD':'BTC','ETH-USD':'ETH','SOL-USD':'SOL','^DJI':'道指','^IXIC':'纳指综合','^NDX':'纳指100','^GSPC':'标普500','000001':'上证','399001':'深成','000300':'沪深300','399006':'创业板','000688':'科创50','HSI':'恒指','HSTECH':'恒科'}[sym]||sym;
+ return {'BTC-USD':'BTC','ETH-USD':'ETH','SOL-USD':'SOL','^DJI':'道指','^NDX':'纳指100','^GSPC':'标普500','000001':'上证','000300':'沪深300','HSI':'恒指','HSTECH':'恒科'}[sym]||sym;
 }
 
 function parseMarketAgeMinutes(updatedStr){

@@ -18,7 +18,7 @@ from market_snapshot import STOCKS, WATCH
 EDITIONS = load_json(ROOT / "data/brief-editions.json")
 PRIORITY = {s["ticker"] for s in STOCKS}
 PRIORITY.update(x["symbol"] for x in WATCH['us_equities_and_semis']['indices_and_etfs'])
-PRIORITY.update({"^GSPC", "^NDX", "^IXIC", "^DJI"})
+PRIORITY.update({"^GSPC", "^NDX", "^DJI"})
 FACT_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{}.json"
 
 

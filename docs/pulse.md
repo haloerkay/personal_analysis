@@ -24,7 +24,7 @@
   - 公开构建设置 `PRODUCTS_LIVE=true`。随网页更新拉取 [OpenRouter 模型目录](https://openrouter.ai/docs/guides/overview/models)，仅展示有明确输入和输出价格的标准文本模型，单位为美元 / 百万 Token。速览选取部分厂商最近上架的模型，完整表格可排序。实际费用以所选渠道、缓存和上下文等计费条件为准。
   - 最新有效快照存放于 `archive/products.json`。报价获取失败会显示上次成功时间，仓库刷新失败会提示缺失。网页搜索和排序均在本机完成。
 - [发现](https://haloerkay.github.io/personal_analysis/#github)包含推荐、开源榜、社区讨论和研究论文。已收录的新闻附讨论链接。
-- [市场](https://haloerkay.github.io/personal_analysis/#market)提供中美主要股指（标普 500、纳指 100、纳斯达克综合、道琼斯、纽约半导体总回报、上证指数、深证成指、沪深 300、创业板指、科创 50、恒生指数、恒生科技）、BTC/ETH/SOL、全球宏观期货与汇率及恐慌贪婪指数。已移除个股行情、DefiLlama 稳定币/TVL、OKX 资金费率/持仓量、Farside ETF 净流量、CoinGecko 热搜及独立的「加密」筛选页。点击行情卡片查看近期数据点、关注该标的或查询关联报道。行情和新闻的同时出现不代表因果关系。
+- [市场](https://haloerkay.github.io/personal_analysis/#market)提供精简后的核心指数与指标：标普 500、纳指 100、道琼斯、上证指数、沪深 300、恒生指数、恒生科技、BTC/ETH/SOL、黄金、美债 10 年收益率、美元/人民币及恐慌贪婪指数。已移除个股行情、DefiLlama 稳定币/TVL、OKX 资金费率/持仓量、Farside ETF 净流量、CoinGecko 热搜及独立的「加密」筛选页。点击行情卡片查看近期数据点、关注该标的或查询关联报道。行情和新闻的同时出现不代表因果关系。
 - [日历](https://haloerkay.github.io/personal_analysis/#future)按北京时间分日显示未来七天的官方日程，可按时间和公告来源筛选。按时间和星级查看金十经济指标的前值、预期、公布和修正值。
 
 ## 平台热点
