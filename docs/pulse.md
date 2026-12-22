@@ -15,10 +15,11 @@
 
 工作流在开始前再次检查日期、时段和完成标记。飞书仅在接口确认后记录当期送达，网页仅在 Pages 部署成功后记录构建时间。两类触发均可能受 GitHub 排队或丢失事件影响。定时发送前先把占用状态写入 delivery.json。遇到回执不明或发送中断，自动补发暂停，须先核对群消息与运行日志。明确拒绝后至少等待 15 分钟才允许自动重试。手动勾选发送可独立推送一次，请避免重复操作。
 
-## 六栏导航与历史数据
+## 七栏导航与历史数据
 
 - 简报展示当期要点、精选、AI 简析与即将发生的日程。历史下拉框按期次读取 `pulse-data/editions`，从改版后的首次成功定时发布开始积累。手动测试和每小时网页刷新不产生新期次。新入选和更新根据上期已发布的精选 ID 和新闻版本计算。
 - 动态按日期读取完整归档。近七日为今天及之前六个北京时间自然日，近 24 小时为滚动窗口。跨日按新闻 ID 去重。默认搜索选定范围。点击“筛选”中的“搜索全部归档”后按月读取历史中文记录，可搜标题、摘要、标签、信源和标的。支持最新、最热、多源、未读、官方与监管、首次报道、合并同题、关注和 AI 简析筛选。首次报道仅指系统关联到的最早记录，同题聚类可能误判。当天全部已读需确认，状态仅保存在当前浏览器。未能加载完整归档时提示重试。
+- [热点](https://haloerkay.github.io/personal_analysis/#hot)汇总小红书、抖音、B 站和 X 的公开榜单，支持[按关注领域筛选](#平台热点)。
 - [AI 工具与产品](https://haloerkay.github.io/personal_analysis/#tools)从近 30 个北京时间自然日的中文归档中筛选模型发布、API 价格、编程工具、Agent 和 MCP 更新。另跟踪七个 GitHub 官方仓库的最新稳定版，从接入起滚动保存成功采集的版本。官方版本说明随原有翻译批次处理，翻译不可用时保留原文。可按产品、模型或厂商搜索。
   - 公开构建设置 `PRODUCTS_LIVE=true`。随网页更新拉取 [OpenRouter 模型目录](https://openrouter.ai/docs/guides/overview/models)，仅展示有明确输入和输出价格的标准文本模型，单位为美元 / 百万 Token。速览选取部分厂商最近上架的模型，完整表格可排序。实际费用以所选渠道、缓存和上下文等计费条件为准。
   - 最新有效快照存放于 `archive/products.json`。报价获取失败会显示上次成功时间，仓库刷新失败会提示缺失。网页搜索和排序均在本机完成。
@@ -28,13 +29,17 @@
 
 ## 平台热点
 
-[发现 → 热点](https://haloerkay.github.io/personal_analysis/#hot)的「平台热榜」按各平台原排名展示前 10 名，可展开至 50 名。升降对比前一北京时间自然日的末次样本。「新」指昨日榜单中没有该词条。缺少对照样本时省略变化。
+| 页面 | 内容 |
+| --- | --- |
+| [综合](https://haloerkay.github.io/personal_analysis/#hot) | 小红书、抖音热搜和 B 站。升降与前一北京时间自然日的末次样本对比。「新」表示昨日榜单未收录，缺少昨日样本时省略变化。 |
+| [抖音趋势](https://haloerkay.github.io/personal_analysis/#hot/douyin) | [飙升热点](https://okdata.online/zh/tools/hot-search/douyin/index-rising/)看讨论热度的变化，[热门挑战](https://okdata.online/zh/tools/hot-search/douyin/challenges/)看流行玩法和跟拍话题。 |
+| [爆款视频](https://haloerkay.github.io/personal_analysis/#hot/videos) | 合并[低粉爆款](https://okdata.online/zh/tools/hot-search/douyin/videos-low-fan/)和[高点赞率](https://okdata.online/zh/tools/hot-search/douyin/videos-high-like/)。同一视频保留两个名次，按最佳名次排序，也可单看一榜。播放量取自采样时刻。 |
+| [X 趋势](https://haloerkay.github.io/personal_analysis/#hot/x) | [全球](https://okdata.online/zh/tools/hot-search/x/)与[美国](https://okdata.online/zh/tools/hot-search/x/us/)分别排名，点击原词跳转到 X 搜索。 |
+| [关注领域](https://haloerkay.github.io/personal_analysis/#hot/focus) | 从以上榜单和 B 站综合热门中筛选科技、财经话题，优先显示多平台共同热点。同一平台多榜只计一次。按标题、模型名及事件特征匹配站内报道。 |
 
-[小红书](https://okdata.online/zh/tools/hot-search/xiaohongshu/)通常每日采样，[抖音](https://okdata.online/zh/tools/hot-search/douyin/)和 [B 站](https://okdata.online/zh/tools/hot-search/bilibili/)通常每 4 小时采样。页面标注样本时间。随网页构建更新，单个平台失败时保留最近可用样本，构建时排除满 48 小时的记录。
+热词榜默认显示前 10 名，可展开至 50 名。页面时间为北京时间。每次构建刷新样本，单榜获取失败时沿用最近的有效记录。X 榜单超过 8 小时标记「延迟」，退出关注领域和新闻匹配，满 7 天停止展示。其他榜单满 48 小时停止展示。
 
-「关注领域」从三张主榜、抖音话题与飙升榜、B 站综合热门中筛选科技及财经话题，优先显示多平台共同热点。点击话题到原平台搜索，点击相关报道可查看站内新闻。匹配依据是标题、模型名称及事件特征，不包含全站关键词检索。热点单独保存在 `archive/social.json`，不参与简报选稿、新闻归档和飞书推送。
-
-[采集脚本](../scripts/social_hot.py)使用 okdata 公开的 CSV 和 [JSON](https://okdata.online/data/trends/latest.json) 数据集，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 选取热词、计算排名变化并合并同题。原帖、视频和评论不在该数据集的授权范围内。无需 API 密钥。
+[采集脚本](../scripts/social_hot.py)读取 [okdata](https://okdata.online/zh/tools/hot-search/) 的 CSV、[JSON](https://okdata.online/data/trends/latest.json) 和榜单页 JSON-LD，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 筛选、归类、合并和对比，无需密钥。只保存榜单信息，视频链接指向原平台。最新样本保存在 `archive/social.json`，不参与简报选稿、新闻归档和飞书推送。
 
 ## 归档恢复和质量监控
 

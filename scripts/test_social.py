@@ -1,4 +1,4 @@
-"""Offline regression checks for the three public trend datasets."""
+"""Offline regression checks for public trend datasets."""
 import json
 import tempfile
 import unittest
@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from social_hot import CST, PLATFORMS, build, category, collect, daily, focus, related
+from social_hot import CREDIT, CST, PLATFORMS, build, category, collect, daily, focus, page_board, parse, related
 
 NOW = datetime(2026, 12, 22, 13, tzinfo=CST)
 
@@ -29,6 +29,46 @@ def fetch(path):
 
 
 class SocialTests(unittest.TestCase):
+    def setUp(self):
+        network = patch("social_hot.fetch_raw_bytes", side_effect=TimeoutError)
+        network.start()
+        self.addCleanup(network.stop)
+
+    def test_video_links_and_plays(self):
+        name = "douyin-videos-low-fan"
+        graph = [{"@type": "Dataset", "license": CREDIT["license"],
+                  "url": CREDIT["source"]+"douyin/videos-low-fan/"},
+                 {"@type": "ItemList", "itemListElement": [
+                     {"position": 1, "name": "AI 编程", "url": "https://www.douyin.com/video/7721252120120545786"},
+                     {"position": 2, "name": "热门视频", "url": "https://example.org/video/7721252120120545787"}]}]
+        html = '读取于 2026-12-22 10:00（北京时间）<script type="application/ld+json">'
+        raw = (html+json.dumps({"@graph": graph})+'</script>').encode()
+        latest = {"boards": [{"id": name, "fetched_at": "2026-12-22T02:00:59Z", "heat": {"zh": "播放"},
+                              "items": [{"rank": 1, "zh": "AI 编程", "heat": 122333},
+                                        {"rank": 2, "zh": "不同视频", "heat": 99}]}]}
+        with patch("social_hot.fetch_raw_bytes", return_value=raw), patch("social_hot.request", return_value=json.dumps(latest)):
+            items = collect(NOW)[name]["items"]
+        self.assertEqual(items[0]["video"], "7721252120120545786")
+        self.assertEqual(items[0]["plays"], 122333)
+        self.assertEqual(items[1], {"title": "热门视频", "rank": 2})
+        with patch("social_hot.fetch_raw_bytes", return_value=raw.replace(b"licenses/by", b"unknown")):
+            with self.assertRaises(ValueError):
+                page_board(name, NOW)
+
+    def test_x_freshness_and_platform_count(self):
+        board = parse([{"rank": 1, "name": "#Bitcoin"}, {"rank": 2, "name": "ジャンフェス"}],
+                      NOW.isoformat(), NOW, "x")
+        self.assertEqual(board["items"][1]["title"], "ジャンフェス")
+        with tempfile.TemporaryDirectory() as root:
+            with patch("social_hot.collect", return_value={"x": board, "x-us": board}):
+                data = build(Path(root), NOW, [])
+            self.assertEqual(len(data["focus"][0]["hits"]), 1)
+            with patch("social_hot.collect", side_effect=lambda now: {}):
+                delayed = build(Path(root), NOW+timedelta(hours=9), [])
+                self.assertTrue(delayed["boards"]["x-us"]["delayed"])
+                self.assertEqual(delayed["focus"], [])
+                self.assertEqual(build(Path(root), NOW+timedelta(days=7), [])["boards"], {})
+
     @patch("social_hot.request", side_effect=fetch)
     def test_three_platforms(self, _):
         data = collect(NOW)
@@ -68,7 +108,7 @@ class SocialTests(unittest.TestCase):
                 build(Path(root), NOW, [])
             with patch("social_hot.request", side_effect=TimeoutError):
                 data = build(Path(root), NOW+timedelta(hours=3), [])
-                self.assertEqual(set(data["boards"]), set(PLATFORMS))
+                self.assertEqual(set(data["boards"]), {*PLATFORMS, "douyin-index-rising"})
                 self.assertEqual(build(Path(root), NOW+timedelta(days=2), [])["boards"], {})
 
 

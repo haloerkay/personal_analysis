@@ -12,8 +12,9 @@
 | --- | --- |
 | [简报](https://haloerkay.github.io/personal_analysis/) | 每期最多 8 篇精选，附摘要、AI 简析和原文链接。往期早晚报保留发布时的内容。 |
 | [动态](https://haloerkay.github.io/personal_analysis/#feed) | 按时间排列的新闻流，包含未入选简报的报道。可按日期、信源和已读状态筛选，合并同题报道。 |
+| [热点](https://haloerkay.github.io/personal_analysis/#hot) | 小红书、抖音和 B 站热搜，抖音飙升话题、热门挑战和爆款视频，X 全球与美国趋势。可按关注领域查看相关报道。 |
 | [AI 工具与产品](https://haloerkay.github.io/personal_analysis/#tools) | 近 30 天的模型发布、编程工具、Agent 和 MCP 更新，以及按输入价或输出价排序的 API 报价。 |
-| [发现](https://haloerkay.github.io/personal_analysis/#github) | [小红书、抖音和 B 站热点](https://haloerkay.github.io/personal_analysis/#hot)、GitHub 榜单、开发者讨论和研究论文。 |
+| [发现](https://haloerkay.github.io/personal_analysis/#github) | GitHub 榜单、开发者讨论和研究论文。 |
 | [市场](https://haloerkay.github.io/personal_analysis/#market) | 全球行情、ETF 资金流和加密市场指标。点击标的查看走势与相关报道。 |
 | [日历](https://haloerkay.github.io/personal_analysis/#future) | 未来七天的财经日程，按北京时间排列。经济指标列出前值、预期、公布值和修正值。 |
 

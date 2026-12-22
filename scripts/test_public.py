@@ -402,6 +402,8 @@ for hour,minute,expr,expected in [
 from trending import parse
 example = '<article><a href="/org/repo/stargazers">10,195</a> <p>Example</p> <span>1,130 stars today</span></article>'
 assert parse(example,"daily")[0]["gain"]==1130 and not parse(example,"weekly")
+assert 'data-view="hot" role="tab" aria-controls="hotPanel"' in index_html and 'data-mode="hot"' not in index_html
+assert all(f'data-hot="{mode}"' in index_html for mode in ("charts", "douyin", "videos", "x", "focus"))
 assert 'data-view="tools"' in index_html and 'data-mode="products"' not in index_html
 assert all(s["productTopics"] for s in feed["products"]["items"])
 assert all(m["input"] >= 0 and m["output"] >= 0 for m in feed["products"]["prices"])

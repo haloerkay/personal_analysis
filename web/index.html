@@ -17,6 +17,7 @@
 <div id="nav" role="tablist" aria-label="主导航">
   <button class="active" data-view="brief" role="tab">简报</button>
   <button data-view="feed" role="tab">动态</button>
+  <button data-view="hot" role="tab" aria-controls="hotPanel">热点</button>
   <button data-view="tools" role="tab" aria-label="AI 工具与产品" aria-controls="toolsPanel">AI 工具<span>与产品</span></button>
   <button data-view="github" role="tab" aria-controls="githubPanel">发现</button>
   <button data-view="market" role="tab" aria-controls="marketPanel">市场</button>
@@ -61,10 +62,20 @@
   </section>
  </div>
 </section>
+<section id="hotPanel" class="desk" role="tabpanel" hidden>
+ <h2>热点</h2>
+ <div id="hotTabs" role="group" aria-label="热点分类">
+  <button data-hot="charts">综合</button>
+  <button data-hot="douyin">抖音趋势</button>
+  <button data-hot="videos">爆款视频</button>
+  <button data-hot="x">X 趋势</button>
+  <button data-hot="focus">关注领域</button>
+ </div>
+ <div id="hotContent"></div>
+</section>
 <section id="githubPanel" class="desk" role="tabpanel" hidden>
  <div class="explore-head"><h2>发现</h2>
- <div class="seg" id="discoverTabs"><button data-mode="recommended">推荐</button><button data-mode="hot" aria-controls="hotPanel">热点</button><button class="on" data-mode="repos">开源项目</button><button data-mode="community">社区讨论</button><button data-mode="research">研究</button></div></div>
- <section id="hotPanel" hidden></section>
+ <div class="seg" id="discoverTabs"><button data-mode="recommended">推荐</button><button class="on" data-mode="repos">开源项目</button><button data-mode="community">社区讨论</button><button data-mode="research">研究</button></div></div>
  <section id="externalHotPanel" class="ext-panel" hidden></section>
  <div id="researchList" class="panel" hidden></div>
  <div id="reposPanel">
