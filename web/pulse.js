@@ -1,5 +1,6 @@
 'use strict';
-const $=id=>document.getElementById(id),d=window.PULSE,colors=['#13be92','#538bf5','#efae4b','#a488e8'];
+const $=id=>document.getElementById(id),colors=['#13be92','#538bf5','#efae4b','#a488e8'];
+let d=window.PULSE;
 const RAW_BASE='https://raw.githubusercontent.com/haloerkay/personal_analysis/pulse-data';
 const isRemote=location.protocol!=='file:';
 
@@ -20,27 +21,69 @@ function icon(target,k,filled=false){
  path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');svg.append(path);target.prepend(svg)
 }
 
-async function refreshEdition(){
- if(!isRemote||document.hidden||document.querySelector('dialog[open]'))return;
+let lastEditionFetchAt=0,pendingFeed=null,editionCheckInFlight=false;
+function applyFreshFeed(latest){
+ if(!latest||!Array.isArray(latest.stories)||!Array.isArray(latest.sources)||!latest.generated)return false;
+ d=latest;window.PULSE=latest;
+ indexVersion=d.generated;
+ archiveIndex=d.archive_dates||[];
+ archiveCache.clear();
+ sources.clear();
+ for(const s of d.sources)sources.set(s.id,s.name);
+ localDayBuckets.clear();
+ for(const s of d.stories){
+  const day=s.time.slice(0,10);
+  if(!localDayBuckets.has(day))localDayBuckets.set(day,[]);
+  localDayBuckets.get(day).push(s);
+ }
+ saved=saved.map(s=>d.stories.find(r=>r.id===s.id)||s);
+ if(!liveMarket||(d.market?.updated&&(!liveMarket.updated||d.market.updated>=liveMarket.updated))){
+  liveMarket=d.market||liveMarket;
+ }
+ const freshOk=d.sources.filter(s=>s.status==='ok').length;
+ $('health').textContent=freshOk+' / '+d.sources.length+' 正常'+(d.pending?' · '+d.pending+' 篇待译':'');
+ updateDate();
+ renderHealth();
+ renderAgenda();
+ render();
+ if(isRemote&&(d.editions?.length||d.slot))fetch(RAW_BASE+'/editions/index.json?t='+Date.now()).then(r=>r.ok?r.json():[]).then(populateIssues).catch(()=>{});
+ toast('已自动同步至 '+d.generated.slice(11,16)+' 最新内容');
+ return true;
+}
+function flushPendingFeed(){
+ if(pendingFeed&&!document.querySelector('dialog[open]')){
+  const next=pendingFeed;pendingFeed=null;
+  if(Date.parse(next.generated)>Date.parse(d.generated))applyFreshFeed(next);
+ }
+}
+async function refreshEdition(force=false){
+ if(!isRemote||document.hidden||editionCheckInFlight)return;
+ if(!force&&Date.now()-lastEditionFetchAt<30000)return;
  if(todayCST!==getTodayCST()){
   if(selectedDate===todayCST)selectedDate=getTodayCST();
   todayCST=getTodayCST();updateDate();loadArchiveIndex();render();
  }
+ editionCheckInFlight=true;
+ lastEditionFetchAt=Date.now();
  try{
-  const res=await fetch('feed.json?check='+Math.floor(Date.now()/300000),{cache:'no-store'});
+  const res=await fetch('feed.json?t='+Date.now(),{cache:'no-store'});
   if(!res.ok)return;
   const latest=await res.json();
   if(Date.parse(latest.generated)>Date.parse(d.generated)){
-   const url=new URL(location.href);
-   if(url.searchParams.get('issue')!==latest.generated){
-    url.searchParams.set('issue',latest.generated);
-    location.replace(url);
-   }
+   if(document.querySelector('dialog[open]')){pendingFeed=latest}
+   else{applyFreshFeed(latest)}
   }
  }catch{}
+ finally{editionCheckInFlight=false}
 }
-setInterval(refreshEdition,300000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshEdition()});
+if(isRemote&&location.search.includes('issue=')){
+ const clean=new URL(location.href);clean.searchParams.delete('issue');
+ history.replaceState(null,'',clean.pathname+clean.search+clean.hash);
+}
+setInterval(()=>refreshEdition(false),180000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){flushPendingFeed();refreshEdition(false)}});
+window.addEventListener('pageshow',e=>{if(e.persisted){flushPendingFeed();refreshEdition(true);if(view==='market')refreshHourlyMarket(false)}});
+document.addEventListener('close',flushPendingFeed,true);
 
 function getTodayCST(){
  try{
@@ -388,7 +431,7 @@ renderMarket();
 if(isRemote){
  setInterval(()=>{if(document.visibilityState==='visible')refreshHourlyMarket(false)},10*60*1000);
  document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&Date.now()-lastMarketFetchAt>5*60*1000)refreshHourlyMarket(false);
+  if(document.visibilityState==='visible'&&Date.now()-lastMarketFetchAt>60*1000)refreshHourlyMarket(false);
  });
 }
 
@@ -1253,7 +1296,7 @@ function render(){
  if(view==='future')return;
  if(view==='market'){
   renderMarket();
-  if(Date.now()-lastMarketFetchAt>300000)refreshHourlyMarket();
+  if(Date.now()-lastMarketFetchAt>60000)refreshHourlyMarket();
   return;
  }
 
@@ -1358,3 +1401,4 @@ window.addEventListener('hashchange',()=>{
 syncDateBar();
 render();
 loadArchiveIndex();
+refreshEdition(true);
