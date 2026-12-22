@@ -37,7 +37,7 @@
     {"id": "fed_policy", "name": "美联储货币政策", "url": "https://www.federalreserve.gov/feeds/press_monetary.xml", "tier": 1, "category": "macro", "format": "rss", "max_items": 2, "enabled": true},
     {"id": "bis_press", "name": "国际清算银行官方", "url": "https://www.bis.org/doclist/all_pressrels.rss", "tier": 1, "category": "macro", "format": "rss", "max_items": 2, "mode": "focused", "enabled": true},
     {"id": "hkex_en", "name": "港交所官方新闻", "url": "https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en", "tier": 1, "category": "macro", "format": "rss", "max_items": 2, "mode": "focused", "enabled": true},
-    {"id": "amd_ir", "name": "AMD 官方投资者关系", "url": "https://ir.amd.com/news-events/press-releases/rss", "tier": 1, "category": "us_semis", "format": "rss", "max_items": 2, "enabled": true},
+    {"id": "amd_ir", "name": "AMD 官方投资者关系", "url": "https://ir.amd.com/news-events/press-releases/rss", "tier": 1, "category": "us_semis", "format": "rss", "max_items": 2, "enabled": false},
     {"id": "semieng", "name": "Semiconductor Engineering", "url": "https://semiengineering.com/feed/", "tier": 2, "category": "us_semis", "format": "rss", "max_items": 2, "mode": "focused", "enabled": true},
 
     { "id": "openai_news", "name": "OpenAI 官方", "url": "https://openai.com/news/rss.xml", "tier": 1, "category": "ai_tech", "format": "rss", "max_items": 4, "enabled": true },
