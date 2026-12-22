@@ -409,8 +409,13 @@ def prepare(rows, now, ua, max_calls, router=None):
                 cache[k].update(analyzer=used,verified_at=now.strftime("%Y-%m-%d %H:%M CST"))
         save_cache(cache,path)
     from analyze_public import translate_external_hot
-    # Translate the remaining headlines in batches. Never expose untranslated previews.
-    untranslated = [r for r in rows if not r.get("translated")]
+    # Translate the remaining headlines in batches, prioritizing official/regulatory/primary sources first.
+    priority_sources = {"bis_press", "hkex_en", "semieng", "fed_policy", "fed_press", "bea_news", "openai_news", "google_ai_blog", "deepmind_blog", "nvidia_news"}
+    untranslated = sorted(
+        (r for r in rows if not r.get("translated")),
+        key=lambda r: (r["kind"] in ("官方", "监管") or r["source"] in priority_sources, rank(r, now)),
+        reverse=True,
+    )
     for i in range(0, len(untranslated), 30):
         batch = untranslated[i:i+30]
         translate_external_hot(batch, persist_cache=True, router=router)

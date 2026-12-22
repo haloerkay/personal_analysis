@@ -1212,6 +1212,20 @@ def main() -> None:
                  "calls":router.calls,"paid":router.paid_calls,"visible":len(rows)})
     logs = logs[-168:]
     write_json(logs_path,logs)
+    OUT.mkdir(parents=True, exist_ok=True)
+    for filename in ("pulse.css", "pulse.js"):
+        shutil.copyfile(ROOT / "web" / filename, OUT / filename)
+    css_ver = hashlib.sha256((OUT / "pulse.css").read_bytes()).hexdigest()[:8]
+    js_ver = hashlib.sha256((OUT / "pulse.js").read_bytes()).hexdigest()[:8]
+    ui_ver = hashlib.sha256((css_ver + js_ver).encode("ascii")).hexdigest()[:8]
+    products_payload = json.dumps(
+        products.build_products(archive_out, now, product_cache, notes),
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).replace("<", "\\u003c")
+    (OUT / "products.json").write_text(products_payload, encoding="utf-8")
+    products_ver = hashlib.sha256(products_payload.encode("utf-8")).hexdigest()[:8]
+
     data = {
         "health_history":logs[-24:],
         "usage": {"requests":router.calls,"paid":router.paid_calls,"candidates":len(candidates)+(len(fresh) if jin10 else 0),"visible":len(public_rows),
@@ -1221,11 +1235,12 @@ def main() -> None:
         "changes": compare_edition(archive_out.parent, top),
         "slot": os.getenv("BRIEF_SLOT", ""),
         "generated": now.isoformat(timespec="seconds"),
+        "ui_version": ui_ver,
+        "products_version": products_ver,
         "sources": states,
         "categories": TOPICS,
         "market": market,
         "projects": projects,
-        "products": products.build_products(archive_out, now, product_cache, notes),
         "overview": overview,
         "calendar": agenda,
         "pending": pending,
@@ -1237,17 +1252,12 @@ def main() -> None:
         "social": social,
         "archive_dates": archive_dates,
     }
-    OUT.mkdir(parents=True, exist_ok=True)
     data["archive_months"] = publish_months(archive_out, OUT / "months", archive_dates)
-    for filename in ("pulse.css", "pulse.js"):
-        shutil.copyfile(ROOT / "web" / filename, OUT / filename)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     (OUT / "feed.json").write_text(payload, encoding="utf-8")
     feed_js = "window.PULSE=" + payload + ";\n"
     (OUT / "feed.js").write_text(feed_js, encoding="utf-8")
 
-    css_ver = hashlib.sha256((OUT / "pulse.css").read_bytes()).hexdigest()[:8]
-    js_ver = hashlib.sha256((OUT / "pulse.js").read_bytes()).hexdigest()[:8]
     feed_ver = hashlib.sha256(feed_js.encode("utf-8")).hexdigest()[:8]
     index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     index_html = (

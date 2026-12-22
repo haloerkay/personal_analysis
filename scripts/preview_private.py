@@ -15,17 +15,22 @@ from jin10 import Jin10, ToolError
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 PUBLIC = "https://haloerkay.github.io/personal_analysis/feed.json"
+PRODUCTS_URL = "https://haloerkay.github.io/personal_analysis/products.json"
 
 
-def load_feed():
+def _fetch_public_text(url: str, fallback: Path) -> str:
     context = ssl.create_default_context()
     if not ssl.get_default_verify_paths().cafile and Path("/etc/ssl/cert.pem").is_file():
         context.load_verify_locations("/etc/ssl/cert.pem")
     try:
-        with urlopen(PUBLIC, timeout=10, context=context) as reply:
-            return json.loads(reply.read())
+        with urlopen(url, timeout=10, context=context) as reply:
+            return reply.read().decode("utf8")
     except (OSError, ValueError):
-        return json.loads((ROOT / "reports/live/pages/feed.json").read_text())
+        return fallback.read_text(encoding="utf8")
+
+
+def load_feed():
+    return json.loads(_fetch_public_text(PUBLIC, ROOT / "reports/live/pages/feed.json"))
 
 
 TOOLS = {
@@ -86,6 +91,13 @@ class Preview(BaseHTTPRequestHandler):
             return self.reply("text/javascript", "window.PULSE=" + self.server.feed + ";")
         if path == "/feed.json":
             return self.reply("application/json", self.server.feed)
+        if path == "/products.json":
+            if self.server.products is None:
+                try:
+                    self.server.products = _fetch_public_text(PRODUCTS_URL, ROOT / "reports/live/pages/products.json")
+                except OSError:
+                    return self.send_error(404)
+            return self.reply("application/json", self.server.products)
         if path[1:] in TOOLS:
             if self.headers.get("X-Pulse") != "private" or self.headers.get("Sec-Fetch-Site") != "same-origin":
                 return self.send_error(403)
@@ -108,5 +120,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Preview) as server:
         server.feed = json.dumps(load_feed())
+        server.products = None
         print(f"Pulse private preview http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()

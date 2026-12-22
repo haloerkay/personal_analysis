@@ -21,9 +21,11 @@ function icon(target,k,filled=false){
  path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');svg.append(path);target.prepend(svg)
 }
 
-let lastEditionFetchAt=0,pendingFeed=null,editionCheckInFlight=false;
+let lastEditionFetchAt=0,pendingFeed=null,editionCheckInFlight=false,uiUpdateNotified=false;
+let productsData=d.products||null,productsVersion=d.products_version||'',productsLoading=null,productsFailed=false;
 function applyFreshFeed(latest){
  if(!latest||!Array.isArray(latest.stories)||!Array.isArray(latest.sources)||!latest.generated)return false;
+ const prevUi=d.ui_version||'',prevProd=productsVersion;
  d=latest;window.PULSE=latest;
  indexVersion=d.generated;
  archiveIndex=d.archive_dates||[];
@@ -37,6 +39,8 @@ function applyFreshFeed(latest){
   localDayBuckets.get(day).push(s);
  }
  saved=saved.map(s=>d.stories.find(r=>r.id===s.id)||s);
+ if(d.products){productsData=d.products;productsVersion=d.products_version||'';productsFailed=false}
+ else if(d.products_version&&d.products_version!==prevProd){productsData=null;productsVersion=d.products_version;productsFailed=false}
  if(!liveMarket||(d.market?.updated&&(!liveMarket.updated||d.market.updated>=liveMarket.updated))){
   liveMarket=d.market||liveMarket;
  }
@@ -47,7 +51,12 @@ function applyFreshFeed(latest){
  renderAgenda();
  render();
  if(isRemote&&(d.editions?.length||d.slot))fetch(RAW_BASE+'/editions/index.json?t='+Date.now()).then(r=>r.ok?r.json():[]).then(populateIssues).catch(()=>{});
- toast('已自动同步至 '+d.generated.slice(11,16)+' 最新内容');
+ if(prevUi&&d.ui_version&&d.ui_version!==prevUi&&!uiUpdateNotified){
+  uiUpdateNotified=true;
+  toast('界面有新版本，刷新页面即可应用');
+ }else{
+  toast('已自动同步至 '+d.generated.slice(11,16)+' 最新内容');
+ }
  return true;
 }
 function flushPendingFeed(){
@@ -120,12 +129,17 @@ let indexVersion=d.generated;
 let liveMarket=d.market||null,lastMarketFetchAt=0;
 const sources=new Map(d.sources.map(s=>[s.id,s.name]));
 
+const MAX_READ_IDS=2000;
 try{
  saved=JSON.parse(localStorage.pulseStories||'[]').map(s=>d.stories.find(r=>r.id===s.id)||s);
- readIds=new Set(JSON.parse(localStorage.pulseRead||'[]'));
+ const loadedReads=JSON.parse(localStorage.pulseRead||'[]');
+ readIds=new Set(Array.isArray(loadedReads)?loadedReads.slice(-MAX_READ_IDS):[]);
  document.documentElement.classList.toggle('dark',localStorage.pulseTheme==='dark');
 }catch{}
-function persistRead(){try{localStorage.pulseRead=JSON.stringify([...readIds])}catch{}}
+function persistRead(){
+ if(readIds.size>MAX_READ_IDS)readIds=new Set([...readIds].slice(-MAX_READ_IDS));
+ try{localStorage.pulseRead=JSON.stringify([...readIds])}catch{}
+}
 function markRead(id){if(!readIds.has(id)){readIds.add(id);persistRead()}}
 
 function updateSavedBadge(){
@@ -145,8 +159,15 @@ function updateDate(){
  const stamp=currentBrief().generated,day=stamp.slice(0,10);
  $('date').textContent=Number(day.slice(5,7))+' 月 '+Number(day.slice(8))+' 日';
  $('weekday').textContent='星期'+'日一二三四五六'[new Date(day+'T00:00:00Z').getUTCDay()];
- $('stamp').textContent=stamp.slice(11,16)+(edition?' 发布':' 更新');
- $('stamp').title=stamp.slice(0,16).replace('T',' ')+' 北京时间';
+ const stampEl=$('stamp');
+ stampEl.replaceChildren(stamp.slice(11,16)+(edition?' 发布':' 更新'));
+ if(!edition){
+  const ageMin=Math.floor((Date.now()-Date.parse(stamp))/60000);
+  if(Number.isFinite(ageMin)&&ageMin>=95){
+   stampEl.append(' ',el('span','stale-warn','延迟 '+(ageMin/60).toFixed(1)+'h'));
+  }
+ }
+ stampEl.title=stamp.slice(0,16).replace('T',' ')+' 北京时间';
 }
 const ok=d.sources.filter(s=>s.status==='ok').length;
 $('health').textContent=ok+' / '+d.sources.length+' 正常'+(d.pending?' · '+d.pending+' 篇待译':'');
@@ -1021,12 +1042,42 @@ function renderRates(prices,products,full){
  $('rateMore').textContent=full?'加载更多报价 ↓':'查看全部 '+prices.length+' 个模型 →';
 }
 
+function ensureProducts(retry=false){
+ if(productsData&&!retry)return Promise.resolve(productsData);
+ if(productsLoading&&!retry)return productsLoading;
+ if(!isRemote)return Promise.resolve(productsData);
+ productsFailed=false;
+ const ver=productsVersion||String(Date.now());
+ productsLoading=fetch('products.json?v='+encodeURIComponent(ver),{cache:retry?'no-store':'default'})
+  .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+  .then(data=>{productsData=data;productsFailed=false;return data})
+  .catch(()=>{productsFailed=true;return null})
+  .finally(()=>{productsLoading=null;if(view==='tools')renderTools()});
+ return productsLoading;
+}
+
 function renderTools(){
- const products=d.products||{},query=$('toolQuery').value.trim().toLowerCase();
+ const products=productsData||d.products||null,query=$('toolQuery').value.trim().toLowerCase();
  const full=toolTopic==='pricing';
  for(const b of $('toolTopics').children){
   const active=b.dataset.topic===toolTopic;
   b.classList.toggle('on',active);b.setAttribute('aria-pressed',String(active));
+ }
+ if(!products){
+  $('toolHeading').textContent=full?'价格动态':'近期更新';
+  $('toolStatus').hidden=true;
+  $('toolCount').textContent=productsFailed?'加载失败':'正在加载…';
+  $('toolNews').replaceChildren();
+  if(productsFailed){
+   const btn=el('button','mini-btn','重试加载');btn.type='button';btn.onclick=()=>{ensureProducts(true);renderTools()};
+   const box=el('p','empty','暂未获取到 AI 工具与报价数据。 ');box.append(btn);$('toolNews').append(box);
+  }else{
+   $('toolNews').append(el('p','empty','正在按需加载 AI 工具与 API 报价…'));
+   ensureProducts(false);
+  }
+  $('toolMore').hidden=true;
+  $('ratesPanel').hidden=true;
+  return;
  }
  const stories=(products.items||[]).filter(s=>(toolTopic==='all'||s.productTopics.includes(toolTopic))&&
   [s.title,s.summary,s.source,sources.get(s.source),s.orig_title].join(' ').toLowerCase().includes(query));

@@ -27,7 +27,7 @@ from analyze_public import (
 from feishu_digest import ROOT, SITE, build_card_payload, build_text, deliver
 
 directory = ROOT / "reports/live/pages"
-assert {p.name for p in directory.iterdir()} == {"feed.json", "feed.js", "pulse.css", "pulse.js", "index.html", "months"}
+assert {p.name for p in directory.iterdir()} == {"feed.json", "feed.js", "products.json", "pulse.css", "pulse.js", "index.html", "months"}
 assert not any(p.is_symlink() for p in directory.iterdir())
 
 raw = (directory / "feed.json").read_text(encoding="utf-8")
@@ -57,6 +57,7 @@ assert all("hot" in s and "score" in s["hot"] and "score_24h" in s["hot"] and "s
 assert isinstance(feed.get("hot_topics"), list), "hot_topics must be a list"
 assert isinstance(feed.get("external_hot"), list), "external_hot must be a list"
 assert "coin_trending" not in feed, "coin_trending must be removed"
+assert "products" not in feed and feed.get("products_version") and feed.get("ui_version"), "products must be split out with version hashes"
 assert isinstance(feed.get("archive_dates"), list) and feed["archive_dates"], "archive_dates must be populated"
 
 # Verify bilingual cross-source event clustering picks official source and records corroboration
@@ -406,8 +407,9 @@ assert parse(example,"daily")[0]["gain"]==1130 and not parse(example,"weekly")
 assert 'data-view="hot" role="tab" aria-controls="hotPanel"' in index_html and 'data-mode="hot"' not in index_html
 assert all(f'data-hot="{mode}"' in index_html for mode in ("charts", "douyin", "videos", "x", "focus"))
 assert 'data-view="tools"' in index_html and 'data-mode="products"' not in index_html
-assert all(s["productTopics"] for s in feed["products"]["items"])
-assert all(m["input"] >= 0 and m["output"] >= 0 for m in feed["products"]["prices"])
+products_data = json.loads((directory / "products.json").read_text(encoding="utf-8"))
+assert all(s["productTopics"] for s in products_data["items"])
+assert all(m["input"] >= 0 and m["output"] >= 0 for m in products_data["prices"])
 assert "projects" in feed and 'data-view="github"' in index_html and 'data-view="models"' not in index_html and 'id="ghReading"' in index_html
 print("Delayed schedules, repository counters and navigation passed.")
 
