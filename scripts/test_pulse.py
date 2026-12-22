@@ -131,17 +131,18 @@ for outcome, err in [("unknown",TimeoutError()), ("rejected",Rejected()), ("conf
 print("Financial context, event matching, backup recovery and send receipts passed.")
 
 
-from events import flow_row
 from datetime import timedelta
 from build_public import read_source
+from market_snapshot import YAHOO_SYMBOLS
+from tracking import market_history
 from urllib.error import HTTPError
 
-today = datetime.now(CST).date()
-html = "<th>Total</th>" + "".join(
-    f"<tr><td>{today-timedelta(days=offset):%d %b %Y}</td><td>1</td><td>2</td><td>(1)</td><td>2</td></tr>"
-    for offset in reversed(range(10)))
-flow = flow_row(html,"BTC")
-assert flow["usd_m"] == 2 and len(flow["history"]) == 7 and flow["history"][-1]["day"] == str(today)
+syms = {s[1] for s in YAHOO_SYMBOLS}
+assert {"^GSPC", "^NDX", "^IXIC", "^DJI", "BTC-USD", "ETH-USD", "SOL-USD"}.issubset(syms)
+assert not {"NVDA", "MU", "ANT", "SOXL"} & syms
+with tempfile.TemporaryDirectory() as mtmp:
+    hist = market_history(Path(mtmp), {"updated": "2026-12-22 20:00", "items": [{"symbol": "^DJI", "price": 49800.0}]})
+    assert hist["2026-12-22"]["^DJI"] == 49800.0
 
 with patch("build_public.fetch_raw_bytes",side_effect=[TimeoutError(),b"<rss/>"]) as get, patch("build_public.time.sleep"), patch("build_public.parse_feed_xml",return_value=[]):
     source = dict(name="Fixture",id="sample",url="https://example.org")
@@ -155,7 +156,7 @@ with tempfile.TemporaryDirectory() as tmp:
     recovered = audit(folder)
     assert recovered[day,"0"]["event_id"] == "1"
     assert recovered[day,"0"]["timeline"][0]["id"] == "1"
-print("ETF history, temporary source failures and event migration passed.")
+print("Market index history, temporary source failures and event migration passed.")
 
 assert not same_event(tokens("谷歌发布轻量模型 Gemini Helium"),tokens("GitHub Copilot 正式接入谷歌 Gemini Helium"))
 assert not same_event(tokens("Michael Saylor 谈比特币"),tokens("Michael Saylor 发布比特币消息"))

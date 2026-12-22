@@ -12,13 +12,13 @@ from analyze_public import (
     get_runtime_cache_path, load_cache, save_cache,
     fetch_article_text, has_chinese,
 )
-from common import fetch_raw_bytes, load_json, sha256_text
+from common import CRYPTO_NOISE, is_major_crypto_news, fetch_raw_bytes, load_json, sha256_text
 from market_snapshot import STOCKS, WATCH
 
 EDITIONS = load_json(ROOT / "data/brief-editions.json")
-PRIORITY = {s["ticker"] for s in STOCKS} | {s+'-USD' for s in WATCH["crypto"]["core_assets"]}
+PRIORITY = {s["ticker"] for s in STOCKS}
 PRIORITY.update(x["symbol"] for x in WATCH['us_equities_and_semis']['indices_and_etfs'])
-PRIORITY.update({"^GSPC", "^NDX", "^IXIC"})
+PRIORITY.update({"^GSPC", "^NDX", "^IXIC", "^DJI"})
 FACT_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{}.json"
 
 
@@ -71,7 +71,7 @@ def rank(row, now):
         score += 15
     if row.get("facts_url"):
         score += 25
-    if re.search(r'业绩|指引|财报|10-Q|10-K|8-K|PCE|FOMC|ETF|CPI|利率|funding rate|巨鲸|发布|launch|introducing', row['orig_title'], re.I):
+    if re.search(r'业绩|指引|财报|10-Q|10-K|8-K|PCE|FOMC|CPI|利率|发布|launch|introducing', row['orig_title'], re.I):
         score += 10
     if row.get("source") in {"wscn_articles", "ft_tech", "qbit", "infoq_cn", "cnbc_tech"}:
         score -= 4
@@ -84,10 +84,12 @@ def rank(row, now):
     if row["kind"] in {"媒体","研究"} and re.search("预计|认为|观点|predict|opinion",row["orig_title"],re.I):
         score -= 6
     title = row['orig_title']
-    if re.search(r'巨鲸|鲸鱼|资金净流|ETF.*flows|资金费率|持仓量|guidance|季度业绩|财报|资本开支',title,re.I):
+    if re.search(r'guidance|季度业绩|财报|资本开支',title,re.I):
         score += 16
-    if re.search(r'钱包私钥|助记词|八卦|娱乐|lawsuit seeks|settlement from a|favorite installer|movie|杀疯了|神了',title,re.I):
+    if re.search(r'钱包私钥|助记词|八卦|娱乐|lawsuit seeks|settlement from a|favorite installer|movie|杀疯了|神了',title,re.I) or CRYPTO_NOISE.search(title):
         score -= 45
+    if row.get("category") == 2:
+        score += 4 if is_major_crypto_news(title) else -30
     if row.get('kind')=='研究' and row['source'] in ('arxiv_ai','hf_papers'):
         score -= 3
     if row.get("carried"):
@@ -97,20 +99,25 @@ def rank(row, now):
 
 def balanced(ordered, limit):
     selected = []
-    for cat in (1, 0, 2, 3):
+    # Guarantee coverage for Chips/US, AI, and Macro; crypto has no reserved slot and is capped at 1.
+    for cat in (1, 0, 3):
         pick = next((x for x in ordered if x["category"] == cat), None)
         if pick:
             selected.append(pick)
     for x in ordered:
         if len(selected) >= limit:
             break
-        if x['source'] not in {p['source'] for p in selected} and sum(p['category']==x['category'] for p in selected)<3:
+        cap = 1 if x['category'] == 2 else 3
+        if x['source'] not in {p['source'] for p in selected} and sum(p['category']==x['category'] for p in selected)<cap:
             selected.append(x)
     for x in ordered:
         if len(selected) >= limit:
             break
-        if x not in selected:
-            selected.append(x)
+        if x in selected:
+            continue
+        if x['category'] == 2 and sum(p['category'] == 2 for p in selected) >= 1:
+            continue
+        selected.append(x)
     return selected[:limit]
 
 
@@ -430,11 +437,10 @@ def prepare(rows, now, ua, max_calls, router=None):
 
 def speed_read(picks, market):
     """Use the same reviewed facts as the cards. Rebuild without another model request."""
-    labels = ("AI 科技", "芯片与美股", "加密资金", "宏观与 A 港股")
+    labels = ("AI 科技", "芯片与美股", "加密要闻", "宏观与 A 港股")
     quotes = {r["symbol"]: r for r in market.get("items", []) if r.get("pct") is not None}
     def moves(pairs):
         return "、".join(f"{label} {quotes[sym]['pct']:+.2f}%" for sym, label in pairs if sym in quotes)
-    flows = (market.get("liquidity") or {}).get("flows") or []
     bullets, ids, sections = [], [], []
     for cat, label in enumerate(labels):
         hits = [p for p in picks if p["category"] == cat]
@@ -450,21 +456,17 @@ def speed_read(picks, market):
                     fact += " " + second+"。"
             sentences.append(fact)
         if cat == 1:
-            prices = moves([("^NDX","纳指100"),("^GSPC","标普500"),("SOXL","SOXL")])
+            prices = moves([("^GSPC","标普500"),("^NDX","纳指100"),("^DJI","道指")])
             if prices:
                 sentences.append("行情快照 · "+prices+"。")
-        if cat == 2 and flows:
-            amounts = [f"{x['coin']} {x['usd_m']:+g}" for x in flows]
-            if len({x['day'] for x in flows}) == 1:
-                sentences.append(flows[0]['day'][5:]+" 美股交易日，现货 ETF 净流量（百万美元）· "+"、".join(amounts)+"。")
         if cat == 3:
-            china = moves([("000300","沪深300"),("HSTECH","恒生科技")])
+            china = moves([("000001","上证指数"),("000300","沪深300"),("HSI","恒生指数"),("HSTECH","恒生科技")])
             if china:
                 sentences.append("最近交易日，"+china+"。")
         sections.append({"category":cat, "label":label, "ids":[s["id"] for s in hits],
                          "metrics":sentences[1:] if hits else list(sentences)})
         if not sentences:
-            sentences.append("本期暂无通过筛选的新增材料。")
+            sentences.append("本期无重大加密事件。" if cat == 2 else "本期暂无通过筛选的新增材料。")
         bullets.append(f"【{label}】"+" ".join(sentences))
         ids.append(hits[0]["id"] if hits else None)
     return {"headline":picks[0]["title"], "bullets":bullets, "ids":ids, "sections":sections}

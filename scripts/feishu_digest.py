@@ -54,26 +54,15 @@ def build_card_payload(data: dict) -> dict:
     market = data.get("market") or {}
     m_items = {it["symbol"]: it for it in (market.get("items") or [])}
     m_parts = []
-    for sym, tag in [("NVDA", "NVDA"), ("MU", "MU"), ("ANT", "ANT"), ("SOXL", "SOXL"), ("BTC-USD", "BTC"), ("000300", "沪深300"), ("HSTECH", "恒科")]:
+    for sym, tag in [("^GSPC", "标普500"), ("^NDX", "纳指100"), ("^DJI", "道指"), ("000001", "上证"), ("000300", "沪深300"), ("HSI", "恒指"), ("HSTECH", "恒科")]:
         it = m_items.get(sym)
         if it and it.get("pct") is not None:
             m_parts.append(f"{tag} {it['pct']:+.2f}%")
-    if market.get("fear_greed"):
-        fg = market["fear_greed"]
-        m_parts.append(f"恐慌贪婪 {fg['value']}（{fg['label']}）")
-    liq = market.get("liquidity") or {}
-    if liq.get("stablecoin_total_b"):
-        m_parts.append(f"稳定币 ${liq['stablecoin_total_b']}B")
-    btc_fr = next((x for x in (liq.get("okx_funding") or []) if x.get("symbol") == "BTC"), None)
-    if btc_fr is not None:
-        m_parts.append(f"BTC费率 {btc_fr['funding_pct']:+.4f}%")
-    for flow in liq.get("flows", []):
-        m_parts.append(f"{flow['coin']} ETF {flow['day'][5:]} 净流量 {flow['usd_m']:+g} 百万美元")
     if m_parts:
         elements.append(
             {
                 "tag": "div",
-                "text": {"tag": "lark_md", "content": "**市场与资金快照（延迟参考）**：" + " · ".join(m_parts)},
+                "text": {"tag": "lark_md", "content": "**主要股指快照（延迟参考）**：" + " · ".join(m_parts)},
             }
         )
     overview = data.get("overview") or {}

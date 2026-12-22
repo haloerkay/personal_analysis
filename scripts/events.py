@@ -1,4 +1,4 @@
-"""Public economic calendar and complete US ETF flow rows. Times are Beijing time."""
+"""Public economic calendar. Times are Beijing time."""
 import re
 import html
 from concurrent.futures import ThreadPoolExecutor
@@ -11,8 +11,6 @@ FED = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 BLS = "https://www.bls.gov/schedule/news_release/bls.ics"
 NYSE = "https://www.nyse.com/trade/hours-calendars"
 HKEX = "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/HKSCC/2026/ce_HKSCC_CLR_047_2026.pdf"
-FLOW_URLS = {"BTC": "https://farside.co.uk/bitcoin-etf-flow-all-data/",
-             "ETH": "https://farside.co.uk/ethereum-etf-flow-all-data/"}
 
 
 def page(url):
@@ -110,39 +108,3 @@ def calendar(now):
         if now <= dt < now+timedelta(days=7):
             events.append(dict(time=dt.isoformat(timespec="minutes"), title=title, url=url, source=name))
     return {"events": events, "missing": missing, "asof": now.isoformat(timespec="minutes")}
-
-
-def flow_row(text, coin):
-    if not re.search(r'>\s*Total\s*<', text):
-        return None
-    complete = {}
-    for row in reversed(re.findall(r'<tr\b[^>]*>(.*?)</tr>', text, re.I | re.S)):
-        cells = [plain(x) for x in re.findall(r'<td\b[^>]*>(.*?)</td>', row, re.I | re.S)]
-        if len(cells) < 5 or not re.fullmatch(r'\d{1,2} [A-Z][a-z]{2} 20\d\d', cells[0]):
-            continue
-        try:
-            day = datetime.strptime(cells[0], '%d %b %Y').date()
-            nums = [float(x.replace(',', '').replace('(', '-').replace(')', '')) for x in cells[1:]]
-            if abs(sum(nums[:-1])-nums[-1]) > 1 or (datetime.now(CST).date()-day).days not in range(21):
-                continue
-            complete[day] = nums[-1]
-            if len(complete) >= 7:
-                break
-        except ValueError:
-            continue
-
-    if complete:
-        latest = max(complete)
-        if (datetime.now(CST).date()-latest).days < 8:
-            return dict(coin=coin, day=str(latest), usd_m=complete[latest], url=FLOW_URLS[coin],
-                        history=[dict(day=str(day),usd_m=complete[day]) for day in sorted(complete)])
-
-
-def etf_flows():
-    def fetch(coin):
-        try:
-            return flow_row(page(FLOW_URLS[coin]), coin)
-        except Exception:
-            return None
-    with ThreadPoolExecutor(2) as pool:
-        return [f for f in pool.map(fetch, FLOW_URLS) if f]

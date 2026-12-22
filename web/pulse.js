@@ -309,7 +309,7 @@ function renderHealth(){
 renderHealth();
 
 function tickerDisplayName(sym){
- return {'BTC-USD':'BTC','ETH-USD':'ETH','SOL-USD':'SOL','^NDX':'纳指','^GSPC':'标普','000300':'沪深300','399006':'创业板','000688':'科创50','HSTECH':'恒科'}[sym]||sym;
+ return {'BTC-USD':'BTC','ETH-USD':'ETH','SOL-USD':'SOL','^DJI':'道指','^IXIC':'纳指综合','^NDX':'纳指100','^GSPC':'标普500','000001':'上证','399001':'深成','000300':'沪深300','399006':'创业板','000688':'科创50','HSI':'恒指','HSTECH':'恒科'}[sym]||sym;
 }
 
 function parseMarketAgeMinutes(updatedStr){
@@ -326,18 +326,14 @@ function updateMarketNote(){
 }
 function renderMarket(){
  const panel=$('marketPanel'),m=liveMarket;
- const hasData=Boolean(m&&((m.items&&m.items.length)||m.fear_greed||m.liquidity));
+ const hasData=Boolean(m&&((m.items&&m.items.length)||m.fear_greed));
  panel.hidden=(view!=='market');
  if(view!=='market')return;
- renderCoins();
- const tabs=[['all','全部'],['us','美股与芯片'],['crypto','加密'],['cn_hk','A/港股'],['global','全球'],['watch','关注']];
+ const tabs=[['all','全部'],['us','美国股指'],['cn_hk','中国与港股'],['global','全球'],['watch','关注']];
  $('marketTabs').replaceChildren();
  tabs.forEach(([k,label])=>{const b=el('button',mGroup===k?'on':'',label);b.type='button';b.onclick=()=>{mGroup=k;renderMarket()};$('marketTabs').append(b)});
  $('marketStrip').replaceChildren();
- const ls=$('liqStrip');ls.replaceChildren();
  if(!hasData){
-  $('flowTrend').replaceChildren();
-  ls.hidden=true;
   $('marketStrip').append(el('div','market-empty','暂无行情'));
   $('marketNote').textContent='';
   return;
@@ -354,47 +350,13 @@ function renderMarket(){
   if(it.time)card.append(el('small','mini',it.time));
   $('marketStrip').append(card);
  });
- if(m.fear_greed&&(mGroup==='all'||mGroup==='crypto')){
+ if(m.fear_greed&&mGroup==='all'){
   const f=m.fear_greed,card=el('div','tick');
-  card.append(el('span','tl','加密恐慌贪婪'),el('span','tp',f.value+' / 100'),el('span','tc '+(f.value<=25?'dn':f.value>=75?'up':'flat'),f.label));
+  card.append(el('span','tl','恐慌贪婪指数'),el('span','tp',f.value+' / 100'),el('span','tc '+(f.value<=25?'dn':f.value>=75?'up':'flat'),f.label));
   card.title='Alternative.me · '+(f.time||'');
   $('marketStrip').append(card);
  }
  if(mGroup==='watch'&&!$('marketStrip').childElementCount)$('marketStrip').append(el('p','hint','暂无关注'));
- const flows=$('flowTrend');flows.replaceChildren();
- if(['all','crypto'].includes(mGroup))for(const coin of ['BTC','ETH']){
-  const values=Object.entries(d.market_history||{}).filter(([,r])=>Number.isFinite(r['ETF-'+coin])).slice(-7);
-  if(values.length<2)continue;
-  const row=el('details','panel'),amounts=values.map(([,r])=>r['ETF-'+coin]);
-  row.append(el('summary','',coin+' ETF · '+values.length+' 日净流量（百万美元）'),trend(amounts));
-  values.forEach(([date],i)=>row.append(el('p','hint',date+'　'+amounts[i])));
-  flows.append(row);
- }
- const liq=m.liquidity;
- if(liq&&(mGroup==='all'||mGroup==='crypto')){
-  const pills=[];
-  for(const f of liq.flows||[]){
-   const a=el('a','liq-pill',f.coin+' 现货 ETF 净流量 · '+f.day.slice(5)+' ');
-   a.href=f.url;a.target='_blank';a.rel='noopener noreferrer';
-   a.append(el('b',f.usd_m>0?'up':'dn',(f.usd_m>0?'+':'')+f.usd_m+' 百万美元 ↗'));pills.push(a)
-  }
-  if(liq.stablecoin_total_b){
-   const p=el('span','liq-pill');p.append('稳定币总市值 ',el('b','',`$${liq.stablecoin_total_b}B`));
-   if(liq.usdt_b&&liq.usdc_b)p.title=`USDT $${liq.usdt_b}B · USDC $${liq.usdc_b}B (DefiLlama)`;
-   pills.push(p);
-  }
-  if(liq.eth_tvl_b){const p=el('span','liq-pill');p.append('ETH TVL ',el('b','',`$${liq.eth_tvl_b}B`));pills.push(p)}
-  if(liq.sol_tvl_b){const p=el('span','liq-pill');p.append('SOL TVL ',el('b','',`$${liq.sol_tvl_b}B`));pills.push(p)}
-  for(const fr of (liq.okx_funding||[])){
-   const p=el('span','liq-pill');
-   const val=Number(fr.funding_pct);
-   const cls=val>0.02?'dn':val<-0.01?'up':'';
-   p.append(`${fr.symbol} 费率 `,el('b',cls,`${val>=0?'+':''}${val.toFixed(4)}%`));
-   if(fr.oi_usd_b)p.title=`OKX 永续持仓量 OI: $${fr.oi_usd_b}B`;
-   pills.push(p);
-  }
-  if(pills.length){ls.hidden=false;ls.append(el('span','liq-label','链上与资金面'),...pills)}else ls.hidden=true;
- }else ls.hidden=true;
  updateMarketNote();
 }
 
@@ -407,7 +369,7 @@ async function refreshHourlyMarket(manual=false){
   const resp=await fetch(`${RAW_BASE}/market.json?t=${bust}`,{cache:'no-store'});
   if(!resp.ok)throw new Error('HTTP '+resp.status);
   const remote=await resp.json();
-  if(remote&&((remote.items&&remote.items.length)||remote.fear_greed||remote.liquidity)){
+  if(remote&&((remote.items&&remote.items.length)||remote.fear_greed)){
    if(!liveMarket||!liveMarket.updated||remote.updated>liveMarket.updated){
     liveMarket=remote;renderMarket();
     if(manual)toast('已刷新至 '+remote.updated+' 快照');
@@ -961,21 +923,6 @@ function renderExternalHotPanel(){
    const link=el('a','outlink',name+' ↗');link.href=url;link.rel='noopener noreferrer';link.target='_blank';row.append(link)
   }
   panel.append(row);
- }
-}
-function renderCoins(){
- const panel=$('coinTrends'),coins=d.coin_trending||[];
- panel.replaceChildren();
- if(coins.length&&['all','crypto'].includes(mGroup)){
-  const cg=el('div','cg-strip');cg.append(el('span','cg-label','CoinGecko 热搜趋势'));
-  coins.forEach(c=>{
-   const a=el('a','cg-pill');a.href=c.url;a.target='_blank';a.rel='noreferrer noopener';
-   a.append(el('strong','',c.symbol));
-   if(c.rank)a.append(el('span','mini','#'+c.rank));
-   if(c.chg24h!=null)a.append(el('span',c.chg24h>=0?'up':'dn',`${c.chg24h>0?'+':''}${c.chg24h.toFixed(1)}%`));
-   cg.append(a);
-  });
-  panel.append(cg);
  }
 }
 

@@ -173,8 +173,5 @@ def market_history(folder, market):
         day = market["updated"][:10]
         values = data.setdefault(day,{})
         values.update({item["symbol"]: item["price"] for item in market["items"] if item.get("price") is not None})
-        for flow in (market.get("liquidity") or {}).get("flows",[]):
-            for point in flow.get("history",[]) + [flow]:
-                data.setdefault(point["day"],{})["ETF-"+flow["coin"]] = point["usd_m"]
         write_json(path,data)
     return {day:data[day] for day in sorted(data)[-14:]}

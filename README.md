@@ -1,6 +1,6 @@
 # Pulse · 脉动情报
 
-中文科技与市场早晚报，关注 AI、芯片与美股、加密市场和宏观经济。
+中文科技与市场早晚报，关注 AI、芯片与美股、宏观经济与极少数重大加密事件。
 
 [**在线阅读**](https://haloerkay.github.io/personal_analysis/)　·　[本地预览](#本地预览)　·　[构建与发布](#构建与发布)　·　[使用手册](docs/pulse.md)　·　[反馈问题](https://github.com/haloerkay/personal_analysis/issues)　·　[MITNC-1.0](LICENSE)
 
@@ -15,7 +15,7 @@
 | [热点](https://haloerkay.github.io/personal_analysis/#hot) | 小红书、抖音和 B 站热搜，抖音飙升话题、热门挑战和爆款视频，[X 全球与美国趋势](https://haloerkay.github.io/personal_analysis/#hot/x)附中文译名和分榜 AI 总结。可按关注领域查看相关报道。 |
 | [AI 工具与产品](https://haloerkay.github.io/personal_analysis/#tools) | 近 30 天的模型发布、编程工具、Agent 和 MCP 更新，以及按输入价或输出价排序的 API 报价。 |
 | [发现](https://haloerkay.github.io/personal_analysis/#github) | GitHub 榜单、开发者讨论和研究论文。 |
-| [市场](https://haloerkay.github.io/personal_analysis/#market) | 全球行情、ETF 资金流和加密市场指标。点击标的查看走势与相关报道。 |
+| [市场](https://haloerkay.github.io/personal_analysis/#market) | 中美主要股指、BTC/ETH/SOL、全球宏观指标与恐慌贪婪指数。点击标的查看走势与相关报道。 |
 | [日历](https://haloerkay.github.io/personal_analysis/#future) | 未来七天的财经日程，按北京时间排列。经济指标列出前值、预期、公布值和修正值。 |
 
 在「动态」按 `/` 搜索当前日期范围内的报道。跨月查找时，选择 **筛选 → 搜索全部归档**。

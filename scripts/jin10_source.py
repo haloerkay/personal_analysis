@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from common import CST, sha256_text
+from common import CST, is_major_crypto_news, sha256_text
 from jin10 import Jin10
 from publication import write_json
 
@@ -50,7 +50,7 @@ def article(item, sid, now, tags_for, symbols_for):
     tags = tags_for(sid,title) or tags_for(sid,text)
     if re.search(r"晶圆厂|芯片制造|HBM|存储芯片",title,re.I) and 1 not in tags:
         tags.insert(0,1)
-    if 2 in tags and not re.search(r"比特币|以太坊|以太币|稳定币|加密(?:货币|资产|市场|交易|行业|基金|公司)|虚拟货币|区块链|数字货币|币安|链上资产|BTC|ETH|SOL\b|USDC|USDT|Solana|DeFi",text,re.I):
+    if 2 in tags and (not re.search(r"比特币|以太坊|以太币|稳定币|加密(?:货币|资产|市场|交易|行业|基金|公司)|虚拟货币|区块链|数字货币|币安|链上资产|BTC|ETH|SOL\b|USDC|USDT|Solana|DeFi",text,re.I) or not is_major_crypto_news(text)):
         tags.remove(2)
     if not tags and MACRO.search(text):
         tags = [3]

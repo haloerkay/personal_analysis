@@ -387,3 +387,35 @@ def classify_and_upsert(
 
     conn.commit()
     return content_changes, timestamp_changes, new_items, unchanged
+
+
+CRYPTO_NOISE = re.compile(
+    r"巨鲸|鲸鱼|大户|早期地址|休眠地址|巨资转入|巨资转出|链上转账|地址转移|钱包转移|钱包私钥|助记词|"
+    r"(?:增持|购入|买入).{0,24}(?:比特币|以太坊|以太币|BTC|ETH|SOL|供应量)|另购\s*\d+\s*枚|"
+    r"持仓量|多单|空单|爆仓|清算线|不会被清算|资金费率|周报|日报|月报|盘点|"
+    r"跌至\s*\$?\d|涨至\s*\$?\d|目标价|看涨|看跌|喊单|牛市|熊市|空投|meme|铭文|NFT|"
+    r"\bwhale\b|early (?:address|wallet|holder)|dormant (?:wallet|address)|"
+    r"moves?\s+\$?\d+(?:\.\d+)?\s*(?:million|billion|[mb])\b.{0,24}(?:eth|btc|sol|bitcoin|ethereum)|"
+    r"(?:buys?|adds?|acquires?|purchases?)\s+[\d,.]+\s+(?:btc|eth|sol|bitcoin|ethereum|ether)|"
+    r"\b(?:strategy|microstrategy|strive|bitmine)\b.{0,30}\b(?:btc|eth|bitcoin|ethereum)\b|"
+    r"funding rate|open interest|longs?\s+liquidat|shorts?\s+liquidat|weekly report|"
+    r"price (?:prediction|target|outlook)|won.?t be liquidated|airdrop|supply target|accumulat",
+    re.I,
+)
+
+CRYPTO_MAJOR = re.compile(
+    r"\b(?:SEC|CFTC|DOJ|Treasury|Federal Reserve|Fed|Congress|Senate|House|ECB|MiCA|PBOC)\b|"
+    r"证监会|司法部|财政部|美联储|央行|国会|议会|参议院|众议院|法案|法典|立法|监管|禁令|制裁|起诉|罚款|和解|牌照|合规|"
+    r"\b(?:spot|bitcoin|ethereum|crypto)\s+ETF\b.{0,30}(?:approv|reject|launch|halt|record)|"
+    r"ETF.{0,20}(?:获批|批准|驳回|通过|终止)|"
+    r"\b(?:exploit|hack(?:ed)?|stolen|drain(?:ed)?|breach|bankrupt(?:cy)?|insolven\w*|chapter 11|halt(?:s|ed)?|outage|depeg|freeze|major incident)\b|"
+    r"被黑|盗走|被盗|漏洞|遭攻击|破产|停摆|停机|宕机|暂停提币|冻结|脱锚|挤兑|系统性风险|"
+    r"稳定币法案|CBDC|数字美元|数字人民币|国家战略储备|战略比特币储备|strategic bitcoin reserve|"
+    r"央行.{0,12}(?:数字货币|稳定币)|主网故障|重大升级",
+    re.I,
+)
+
+
+def is_major_crypto_news(title: str) -> bool:
+    """Allow only high-impact regulatory, sovereign, or systemic security crypto events."""
+    return bool(CRYPTO_MAJOR.search(title) and not CRYPTO_NOISE.search(title))

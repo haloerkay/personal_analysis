@@ -56,7 +56,7 @@ assert isinstance(feed.get("hot_ids"), list) and feed["hot_ids"], "hot_ids must 
 assert all("hot" in s and "score" in s["hot"] and "score_24h" in s["hot"] and "score_7d" in s["hot"] and "has_signal" in s["hot"] for s in feed["stories"]), "every story must include upgraded hot metadata"
 assert isinstance(feed.get("hot_topics"), list), "hot_topics must be a list"
 assert isinstance(feed.get("external_hot"), list), "external_hot must be a list"
-assert isinstance(feed.get("coin_trending"), list), "coin_trending must be a list"
+assert "coin_trending" not in feed, "coin_trending must be removed"
 assert isinstance(feed.get("archive_dates"), list) and feed["archive_dates"], "archive_dates must be populated"
 
 # Verify bilingual cross-source event clustering picks official source and records corroboration
@@ -347,12 +347,14 @@ from datetime import datetime, timedelta
 from brief import valid
 from events import parse_bea, parse_bls, parse_fed
 from market_snapshot import YAHOO_SYMBOLS
-assert "^ICESEMIT" in {s[1] for s in YAHOO_SYMBOLS}
+assert {"^ICESEMIT", "^GSPC", "^NDX", "^IXIC", "^DJI", "BTC-USD", "ETH-USD", "SOL-USD"}.issubset({s[1] for s in YAHOO_SYMBOLS})
+assert not {"NVDA", "MU", "ANT", "SOXL", "AMD", "AVGO", "TSM", "ASML", "MSFT", "GOOGL", "AMZN", "META", "AAPL"} & {s[1] for s in YAHOO_SYMBOLS}
 assert all(has_chinese(row["title"]) and has_chinese(row["summary"]) for row in feed["stories"])
 selected = {r["id"]: r for r in feed["stories"] if r["id"] in feed["picks"]}
 assert all(x["analysis"] and 4 <= len(x["analysis"]["impact"]) <= 105 for x in selected.values())
 assert all(x["url"] in card_json for x in [selected[i] for i in feed["picks"][:5]])
 assert "亲测" not in card_json and "try_it" not in raw
+assert all(bad not in card_json for bad in ("稳定币", "BTC费率", "恐慌贪婪", "ETF")), "Feishu card must exclude crypto indicators"
 start = datetime.fromisoformat(feed["calendar"]["asof"])
 assert all(start <= datetime.fromisoformat(e["time"]) < start+timedelta(days=7)
            and e["url"].startswith("https://") for e in feed["calendar"]["events"])
@@ -410,16 +412,28 @@ assert all(m["input"] >= 0 and m["output"] >= 0 for m in feed["products"]["price
 assert "projects" in feed and 'data-view="github"' in index_html and 'data-view="models"' not in index_html and 'id="ghReading"' in index_html
 print("Delayed schedules, repository counters and navigation passed.")
 
-from brief import rank
+from brief import balanced, rank
 now = datetime.now(CST)
-event = dict(time=now.isoformat(),kind="媒体",source="panews",tickers=["BTC-USD"],orig_title="巨鲸平仓 BTC 多单")
-assert rank(event,now)>rank(dict(event,orig_title="法院要求交出钱包私钥"),now)
+major_crypto = dict(time=now.isoformat(), kind="媒体", source="the_block", category=2, tickers=["BTC-USD"], orig_title="SEC approves spot Ethereum ETF options")
+whale_event = dict(time=now.isoformat(), kind="媒体", source="panews", category=2, tickers=["BTC-USD"], orig_title="巨鲸平仓 BTC 多单")
+assert rank(major_crypto, now) > rank(whale_event, now)
+assert rank(major_crypto, now) > rank(dict(whale_event, orig_title="法院要求交出钱包私钥"), now)
+pick_pool = [
+    dict(id="c1", category=2, source="the_block"),
+    dict(id="c2", category=2, source="ethereum_blog"),
+    dict(id="ai1", category=0, source="openai_news"),
+    dict(id="ch1", category=1, source="nvidia_news"),
+    dict(id="m1", category=3, source="fed_press"),
+]
+chosen = balanced(pick_pool, 4)
+assert sum(1 for x in chosen if x["category"] == 2) <= 1
+assert {x["id"] for x in balanced([x for x in pick_pool if x["category"] != 2], 3)} == {"ai1", "ch1", "m1"}
 
 from analyze_public import PublicModels
 from build_public import relevant, CONFIG
 
 enabled = {s["id"]: s.get("mode", "core") for s in CONFIG["sources"] if s.get("enabled", True)}
-assert not {"marketwatch", "chinanews_finance"} & enabled.keys()
+assert not {"marketwatch", "chinanews_finance", "panews", "dl_news", "coindesk", "glassnode_research", "coinmetrics_sub", "arthur_hayes", "a16zcrypto", "vitalik_eth"} & enabled.keys()
 from jin10_source import NAMES
 enabled.update(dict.fromkeys(NAMES, "focused"))
 for s in feed["stories"]:
@@ -430,14 +444,21 @@ assert all(row["source"]=="金十数据" and 0<=row["star"]<=5 for row in feed["
 assert {k for section in feed["overview"]["sections"] for k in section["ids"]} == set(feed["picks"])
 assert all(k in {s["id"] for s in feed["stories"]} for group in feed["overview"]["sections"] for k in group.get("updates",[]))
 assert all(enabled[x["source"]] not in {"lead", "trial", "reading"} for x in feed["stories"])
-assert not relevant(dict(event, orig_title="4 - NVIDIA"), "core")
-assert not relevant(dict(event, source="ft_tech", orig_title="An OpenAI movie"), "focused")
-assert relevant(event, "focused")
-assert not relevant(dict(event, orig_title="普通代币空投"), "focused")
-assert relevant(dict(event, source="cnbc_tech", orig_title="Micron earnings"), "focused")
-assert not relevant(dict(event,source="wscn_articles",orig_title="利率与股市",raw_summary="撑不了多久。"),"focused")
-assert not relevant(dict(event,source="infoq_cn",orig_title="Agentic AI 供应商评估"),"focused")
-assert not relevant(dict(event,source="stratechery",orig_title="Sharp Tech on Video: OpenAI"),"weekly")
+assert not relevant(dict(whale_event, orig_title="4 - NVIDIA"), "core")
+assert not relevant(dict(whale_event, source="ft_tech", orig_title="An OpenAI movie"), "focused")
+assert not relevant(whale_event, "focused")
+assert not relevant(dict(whale_event, source="the_block", orig_title="Strategy 增持 1,500 枚比特币，Strive 另购 40 枚"), "focused")
+assert not relevant(dict(whale_event, source="the_block", orig_title="Saylor 警告勿急于推进比特币量子升级，以太坊早期地址转移 1.52 亿美元"), "focused")
+assert not relevant(dict(whale_event, source="the_block", orig_title="The Block：Bitmine 买入 17 个月后达到以太坊供应量 5% 的目标"), "focused")
+assert not relevant(dict(whale_event, source="the_block", orig_title="Michael Saylor：即使比特币跌至8美元，Strategy也不会被清算"), "focused")
+assert not relevant(dict(whale_event, orig_title="普通代币空投"), "focused")
+assert relevant(major_crypto, "focused")
+assert relevant(dict(major_crypto, orig_title="美国国会通过稳定币法案"), "focused")
+assert relevant(dict(major_crypto, source="sol_status", orig_title="Solana mainnet outage halts block production"), "focused")
+assert relevant(dict(whale_event, source="cnbc_tech", orig_title="Micron earnings"), "focused")
+assert not relevant(dict(whale_event,source="wscn_articles",orig_title="利率与股市",raw_summary="撑不了多久。"),"focused")
+assert not relevant(dict(whale_event,source="infoq_cn",orig_title="Agentic AI 供应商评估"),"focused")
+assert not relevant(dict(whale_event,source="stratechery",orig_title="Sharp Tech on Video: OpenAI"),"weekly")
 
 env = dict(GEMINI_API_KEY="test", GEMINI_MODEL="primary", GEMINI_FALLBACK_MODEL="secondary",
            DEEPSEEK_API_KEY="fixture", DEEPSEEK_MAX_CALLS="1")

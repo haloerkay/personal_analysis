@@ -262,12 +262,6 @@ dialog .mini-btn,.outlink{margin:12px 8px 0 0}
 .spark{width:100%;max-width:250px;height:54px;display:block}
 .tick .spark,.tick .tc+.mini{grid-area:1/2/3/3;height:auto;text-align:center}
 .up{color:var(--up)}.dn{color:var(--dn)}.flat{color:var(--soft)}
-.liq-strip,.cg-strip{display:flex;gap:12px 26px;flex-wrap:wrap;padding:24px 0}
-.liq-label,.cg-label{font-size:18px;font-weight:650;width:100%}
-.liq-pill,.cg-pill{display:inline-flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:15px}
-.liq-pill b{font-weight:600}
-#flowTrend .panel{flex:1;min-width:225px;padding:12px 0}
-#flowTrend .panel p{margin:4px 0}
 
 /* Calendar */
 #agenda .pills{margin:20px 0 28px}

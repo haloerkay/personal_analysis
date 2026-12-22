@@ -1,6 +1,6 @@
 """Build the all-Chinese public Pulse intelligence hub from curated Tier-1 feeds,
 SEC EDGAR modern JSON API, Wallstreetcn JSON API, cross-source bilingual clustering,
-multi-platform discussion heat, zero-token market & crypto liquidity snapshots,
+multi-platform discussion heat, zero-token major index & Fear/Greed snapshots,
 and tiered Gemini AI analysis + Executive Brief.
 
 No local account data, private positions, copy-trading relations, or secrets are included.
@@ -36,7 +36,7 @@ from brief import prepare, speed_read
 from tracking import backfill_events, tokens, same_event, link_events, enrich, save_version, archive_indexes, market_history
 from publication import write_json, compare_edition, history
 from analyze_public import PublicModels, translate_external_hot
-from common import CST, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
+from common import CST, CRYPTO_MAJOR, CRYPTO_NOISE, is_major_crypto_news, fetch_raw_bytes, load_json, normalize_url, parse_feed_xml, sha256_text
 from market_snapshot import fetch_market_snapshot, STOCKS, WATCH
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,13 +82,15 @@ SCMP_ALLOW = re.compile(
     r"Nvidia|Micron|AMD|TSMC|ASML|SMIC|HBM|chip|semiconductor|AI\b|DeepSeek|Qwen|Tencent|Alibaba|Huawei|Hang Seng|export control|tariff|GPU",
     re.I,
 )
+CRYPTO_SOURCE_IDS = {"sol_status", "glassnode_research", "coinmetrics_sub", "arthur_hayes", "a16zcrypto", "vitalik_eth", "ethereum_blog", "the_block", "dl_news", "coindesk", "panews", "decrypt"}
+
 CHINANEWS_ALLOW = re.compile(
-    r"A股|沪深300|创业板|科创|恒生科技|港股|芯片|半导体|人工智能|AI|大模型|算力|美联储|央行|降息|降准|通胀|美股|纳斯达克|比特币|加密",
+    r"A股|沪深300|创业板|科创|恒生科技|港股|芯片|半导体|人工智能|AI|大模型|算力|美联储|央行|降息|降准|通胀|美股|纳斯达克",
     re.I,
 )
 WSCN_LIVE_ALLOW = re.compile(
-    r"英伟达|NVDA|美光|AMD|博通|台积电|ASML|Anthropic|OpenAI|Gemini|DeepSeek|Claude|SOXL|费城半导体|纳斯达克|纳指|标普500|"
-    r"比特币|BTC|以太坊|ETH|Solana|SOL|美联储|FOMC|鲍威尔|CPI|非农|降息|加息|恒生科技|科创50|创业板指|沪深300|巨鲸|ETF净流入|ETF净流出",
+    r"英伟达|NVDA|美光|AMD|博通|台积电|ASML|Anthropic|OpenAI|Gemini|DeepSeek|Claude|SOXL|费城半导体|纳斯达克|纳指|标普500|道指|"
+    r"比特币|BTC|以太坊|ETH|Solana|SOL|美联储|FOMC|鲍威尔|CPI|非农|降息|加息|上证|深证|恒生|科创50|创业板指|沪深300",
     re.I,
 )
 
@@ -135,20 +137,23 @@ TICKER_PATTERNS = [
     ("SOXL", re.compile(r"\bsoxl\b|三倍做多半导体|费城半导体|nyse半导体", re.I)),
     ("^NDX", re.compile(r"nasdaq[- ]?100|纳斯达克\s*100|纳指\s*100", re.I)),
     ("^GSPC", re.compile(r"s&p\s*500|标普\s*500", re.I)),
+    ("^DJI", re.compile(r"dow\s+jones|道琼斯|道指", re.I)),
     ("BTC-USD", re.compile(r"\bbitcoin\b|\bbtc\b|比特币", re.I)),
     ("ETH-USD", re.compile(r"\bethereum\b|\beth\b|以太坊", re.I)),
     ("SOL-USD", re.compile(r"\bsolana\b|\bsol\b", re.I)),
+    ("000001", re.compile(r"上证指数|沪指", re.I)),
+    ("399001", re.compile(r"深证成指", re.I)),
     ("000300", re.compile(r"沪深\s*300", re.I)),
     ("399006", re.compile(r"创业板", re.I)),
     ("000688", re.compile(r"科创\s*50|科创板", re.I)),
+    ("HSI", re.compile(r"恒生指数|恒指", re.I)),
     ("HSTECH", re.compile(r"恒生科技", re.I)),
 ]
 
 EXTERNAL_RELEVANT = re.compile(
     r"AI\b|LLM|GPT|Claude|Anthropic|\bANT\b|OpenAI|DeepMind|Gemini|Codex|DeepSeek|MiniMax|Qwen|Llama|Mistral|Agent|"
     r"NVIDIA|NVDA|Micron|\bMU\b|AMD\b|TSMC|ASML|GPU|HBM|DRAM|semiconductor|chip|cuda|TPU|Etched|inference|model|"
-    r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|USDT|USDC)\b|crypto|blockchain|stablecoin|defi|quantum|"
-    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|SOXL|"
+    r"Federal Reserve|FOMC|interest rate|inflation|CPI|tariff|export control|Nasdaq|S&P|Dow\b|SOXL|quantum|"
     r"conjecture|theorem|millennium problem|birch and swinnerton|swinnerton-dyer|\bbsd\b|elliptic curve|"
     r"lean\s*4|formal verification|formal proof|compiler|programming language|\brattle\b|alphaxiv",
     re.I,
@@ -158,15 +163,12 @@ TOPIC_ENTITIES = [
     ("Anthropic / ANT", "Anthropic", re.compile(r"anthropic|\bANT\b", re.I)),
     ("OpenAI", "OpenAI", re.compile(r"openai|gpt-live|codex", re.I)),
     ("Gemini / Google", "Gemini", re.compile(r"gemini|deepmind|helium", re.I)),
-    ("Bitcoin / BTC", "BTC", re.compile(r"bitcoin|\bBTC\b|比特币", re.I)),
     ("Nvidia / NVDA", "Nvidia", re.compile(r"nvidia|\bNVDA\b|英伟达", re.I)),
     ("Micron / MU", "Micron", re.compile(r"micron|\bMU\b|美光", re.I)),
     ("AMD / AVGO / TSM", "TSMC", re.compile(r"\bAMD\b|\bAVGO\b|Broadcom|\bTSM\b|TSMC|ASML|台积电|博通|阿斯麦", re.I)),
     ("DeepSeek", "DeepSeek", re.compile(r"deepseek", re.I)),
-    ("Ethereum / ETH", "ETH", re.compile(r"ethereum|\bETH\b|以太坊", re.I)),
-    ("Solana / SOL", "SOL", re.compile(r"solana|\bSOL\b", re.I)),
     ("美联储 / 宏观", "美联储", re.compile(r"federal reserve|fomc|powell|美联储|加息|降息|通胀|boj|japan", re.I)),
-    ("纳指 / 半导体", "纳斯达克", re.compile(r"nasdaq|s&p|soxl|semiconductor|纳斯达克|标普|半导体|科创50|恒生科技", re.I)),
+    ("中美主要股指", "沪深300", re.compile(r"nasdaq|s&p|dow\b|soxl|semiconductor|纳斯达克|标普|道琼斯|道指|半导体|上证|深证|沪深300|科创50|创业板|恒生", re.I)),
 ]
 
 RESEARCH_IDS = {
@@ -188,7 +190,7 @@ def extract_tags(sid: str, title: str) -> list[int]:
     if sid in {"bea_news", "fed_policy"}:
         return [3] if re.search("GDP|Gross Domestic|Personal Income|Trade in Goods|FOMC|monetary policy|interest rate", title, re.I) else []
     if sid == "sol_status":
-        return [2]
+        return [2] if is_major_crypto_news(title) else []
     if sid == "gh_changelog":
         return [0] if re.search("Copilot|agent|model|Claude|Codex", title, re.I) else []
     if sid == "fed_press":
@@ -205,7 +207,7 @@ def extract_tags(sid: str, title: str) -> list[int]:
         tags.append(0)
     if CHIPS.search(title) or any(p.search(title) for sym, p in EXTRA_PATTERNS):
         tags.append(1)
-    if CRYPTO.search(title):
+    if CRYPTO.search(title) and is_major_crypto_news(title):
         tags.append(2)
     if MACRO.search(title):
         tags.append(3)
@@ -214,10 +216,8 @@ def extract_tags(sid: str, title: str) -> list[int]:
         tags.insert(0, 1)
     elif sid in ("nvidia_news", "semianalysis") and 1 not in tags:
         tags.insert(0, 1)
-    elif sid in ("the_block", "dl_news", "ethereum_blog", "glassnode_research", "coinmetrics_sub", "a16zcrypto", "arthur_hayes", "vitalik_eth") and 2 not in tags:
-        tags.insert(0, 2)
-    elif sid == "panews" and not tags:
-        tags.append(2)
+    elif sid in CRYPTO_SOURCE_IDS:
+        return [2] if is_major_crypto_news(title) else []
     elif sid in ("openai_news", "google_ai_blog", "deepmind_blog", "anthropic_mirror", "anthropic_eng_mirror", "latent_space", "import_ai", "interconnects", "ahead_of_ai", "dwarkesh", "lilian_weng", "the_verge_ai") and 0 not in tags:
         tags.insert(0, 0)
     elif sid in ("wscn_articles", "cnbc_top", "marketwatch", "ft_tech", "stratechery", "cnbc_tech"):
@@ -523,9 +523,9 @@ def cluster_duplicate_events(candidates: list[dict], now: datetime | None = None
     Unmatched `lead_fallback` (Techmeme) items can keep at most 1 item strictly within the latest 24h.
     """
     priority_tiers = (
-        (3, re.compile(r"\b(OpenAI|Anthropic|Claude|Gemini|DeepMind|DeepSeek|Nvidia|NVDA|Micron|AMD|TSMC|ASML|BTC|ETH|SOL|Bitcoin|Ethereum|Solana)\b", re.I)),
+        (3, re.compile(r"\b(OpenAI|Anthropic|Claude|Gemini|DeepMind|DeepSeek|Nvidia|NVDA|Micron|AMD|TSMC|ASML)\b", re.I)),
         (2, re.compile(r"\b(Rattle|conjecture|BSD|theorem|programming language|formal verification|Lean\s*4|compiler)\b", re.I)),
-        (1, re.compile(r"\b(release[sd]?|launch(?:es|ed)?|open[- ]source[sd]?|earnings|guidance|FOMC|ETF)\b", re.I)),
+        (1, re.compile(r"\b(release[sd]?|launch(?:es|ed)?|open[- ]source[sd]?|earnings|guidance|FOMC|tariff|export control)\b", re.I)),
     )
     def _fallback_score(title: str) -> int:
         return sum(w for w, pat in priority_tiers if pat.search(title))
@@ -640,8 +640,8 @@ def _parse_iso_to_cst(ts_str: str, fallback: datetime) -> datetime:
         return fallback
 
 
-def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict], list[dict]]:
-    """Fetch real HN Algolia, Lobsters, and CoinGecko trending signals (0 AI tokens)."""
+def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict]]:
+    """Fetch real HN Algolia and Lobsters trending signals (0 AI tokens)."""
     cutoff = int(time.time()) - 7 * 86400
     hn_by_id: dict[str, dict] = {}
     for hn_url in (
@@ -711,30 +711,7 @@ def fetch_discussion_signals(now: datetime) -> tuple[list[dict], list[dict], lis
     except Exception:
         pass
 
-    coin_trending: list[dict] = []
-    try:
-        cg = json.loads(fetch_raw_bytes("https://api.coingecko.com/api/v3/search/trending", BROWSER_UA, 12).decode("utf-8"))
-        for entry in (cg.get("coins") or [])[:6]:
-            item = entry.get("item") or {}
-            sym = str(item.get("symbol") or "").strip()
-            name = str(item.get("name") or "").strip()
-            slug = str(item.get("slug") or item.get("id") or "").strip()
-            if not sym or not slug:
-                continue
-            chg = (item.get("data") or {}).get("price_change_percentage_24h", {}).get("usd")
-            coin_trending.append(
-                {
-                    "symbol": sym,
-                    "name": name,
-                    "rank": item.get("market_cap_rank"),
-                    "chg24h": round(float(chg), 2) if chg is not None else None,
-                    "url": f"https://www.coingecko.com/en/coins/{slug}",
-                }
-            )
-    except Exception:
-        pass
-
-    return list(hn_by_id.values()), lobsters, coin_trending
+    return list(hn_by_id.values()), lobsters
 
 
 def _match_signal(row: dict, signals: list[dict]) -> dict | None:
@@ -1021,9 +998,9 @@ def export_daily_archive(public_rows: list[dict], archive_dir: Path) -> list[dic
 
 ENGINEERING = re.compile(r"agent|inferenc|token|LLM|模型|智能体|推理|编程|AI coding|LongCat", re.I)
 DISTRACTION = re.compile(r"\b(movie|film|celebrity|giveaway|internship)\b|招聘|电影|八卦|无人机配送|年度盘点|科协成立|会议速记|实习岗位", re.I)
-CHAIN = re.compile(r"bitcoin|ethereum|solana|\b(BTC|ETH|SOL|ETF|USDC|USDT)\b|比特币|以太坊|稳定币|资金费率|巨鲸|SEC\b|regulat|exploit|outage|遭攻击|重大漏洞|宕机", re.I)
+CHAIN = CRYPTO_MAJOR
 POLICY = re.compile(r"FOMC|monetary policy|interest rate|inflation|balance sheet|discount rate|liquidity|economic projections|Beige Book", re.I)
-MARKETS = re.compile(r"earnings|guidance|capex|revenue|outlook|盈利|财报|营收|资本开支|业绩|指引|出口管制|CPI|PCE|FOMC|非农|降息|加息|降准|利率|美债|通胀|美联储|恒生科技|创业板指|科创50|沪深300", re.I)
+MARKETS = re.compile(r"earnings|guidance|capex|revenue|outlook|盈利|财报|营收|资本开支|业绩|指引|出口管制|CPI|PCE|FOMC|非农|降息|加息|降准|利率|美债|通胀|美联储|上证|深证|恒生|创业板指|科创50|沪深300|道指|标普|纳指", re.I)
 
 
 def relevant(row, mode):
@@ -1049,14 +1026,18 @@ def relevant(row, mode):
         return bool(ENGINEERING.search(title))
     if sid == "fed_press":
         return bool(POLICY.search(title))
-    if sid in {"panews", "the_block", "dl_news", "coindesk"}:
-        return bool(CHAIN.search(title))
+    if sid in CRYPTO_SOURCE_IDS:
+        return is_major_crypto_news(title)
+    if CRYPTO.search(title) and CRYPTO_NOISE.search(title) and not (AI.search(title) or CHIPS.search(title)):
+        return False
+    if CRYPTO.search(title) and not (AI.search(title) or CHIPS.search(title) or MACRO.search(title)):
+        return is_major_crypto_news(title)
     if mode in ("weekly", "focused"):
         if sid in {"ft_tech", "cnbc_tech", "wscn_articles"}:
             return bool(CHIPS.search(title) or MARKETS.search(title) or
                         (AI.search(title) and re.search(r"发布|定价|限制|训练|开源|模型|融资|launch|release|pricing|training|regulat", title, re.I)))
         return bool(AI.search(title) or ENGINEERING.search(title) or CHIPS.search(title)
-                    or CHAIN.search(title) or MARKETS.search(title))
+                    or (CRYPTO.search(title) and is_major_crypto_news(title)) or MARKETS.search(title))
     return True
 
 
@@ -1126,7 +1107,7 @@ def main() -> None:
     if not rows:
         raise SystemExit("No usable news. Keeping last deployment.")
 
-    hn_signals, lobsters_signals, coin_trending = fetch_discussion_signals(now)
+    hn_signals, lobsters_signals = fetch_discussion_signals(now)
     # Attach initial hot signals before promoting unmatched high-engagement HN clues.
     hot_ids, external_hot = attach_hot_scores(rows, now, hn_signals, lobsters_signals)
     hn_limit = next((s["max_items"] for s in sources if s["id"] == "hn_top"), 0)
@@ -1187,7 +1168,7 @@ def main() -> None:
             matching = [r for r in fresh if r["category"]==section["category"]
                         and now-datetime.fromisoformat(r["time"])<timedelta(hours=24)]
             if matching:
-                focus = re.compile(r"OpenAI|Anthropic|DeepSeek|英伟达|HBM|出口管制|美光|台积电|美联储|央行|通胀|非农|ETF|利率",re.I)
+                focus = re.compile(r"OpenAI|Anthropic|DeepSeek|英伟达|HBM|出口管制|美光|台积电|美联储|央行|通胀|非农|利率|上证|恒生|标普|纳指|道指",re.I)
                 matching.sort(key=lambda r:(bool(focus.search(r["title"])),r["time"]),reverse=True)
                 section["updates"] = [r["id"] for r in matching[:max(1, 3-len(section["ids"]))]]
     if not agenda["events"] and agenda["missing"]:
@@ -1244,7 +1225,6 @@ def main() -> None:
         "hot_topics": hot_topics,
         "external_hot": external_hot,
         "social": social,
-        "coin_trending": coin_trending,
         "archive_dates": archive_dates,
     }
     OUT.mkdir(parents=True, exist_ok=True)
@@ -1272,7 +1252,7 @@ def main() -> None:
         f"{len(public_rows)} clustered items (from {len(candidates)} candidates), {analyzed_count} with AI analysis "
         f"{pending} pending translation, "
         f"hn={len(hn_signals)}, lobsters={len(lobsters_signals)}, ext_hot={len(external_hot)}, "
-        f"topics={len(hot_topics)}, coins={len(coin_trending)}, market={len(market['items'])}, "
+        f"topics={len(hot_topics)}, market={len(market['items'])}, "
         f"failed {[s['id'] for s in states if s['status'] == 'failed']}"
     )
 
