@@ -1175,7 +1175,6 @@ def main() -> None:
     product_cache = products.refresh(archive_out, now)
     notes = products.release_notes(product_cache)
     translate_external_hot(external_hot + notes, persist_cache=True, router=router)
-    print("Public AI requests", router.calls, "DeepSeek requests", router.paid_calls)
     external_hot = select_external_hot_top(external_hot, limit=12)
     market = fetch_market_snapshot()
     agenda = calendar(datetime.now(CST))
@@ -1214,6 +1213,8 @@ def main() -> None:
         mp.parent.mkdir(parents=True, exist_ok=True)
         mp.write_text(json.dumps(market, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    social = social_hot.build(archive_out, now, public_rows, router)
+    print("Public AI requests", router.calls, "DeepSeek requests", router.paid_calls)
     logs_path = archive_out / "health.json"
     logs = json.loads(logs_path.read_text()) if logs_path.exists() else []
     logs.append({"at":now.isoformat(timespec="seconds"),"failed":[s["id"] for s in states if s["status"]=="failed"],
@@ -1242,7 +1243,7 @@ def main() -> None:
         "hot_ids": hot_ids,
         "hot_topics": hot_topics,
         "external_hot": external_hot,
-        "social": social_hot.build(archive_out, now, public_rows),
+        "social": social,
         "coin_trending": coin_trending,
         "archive_dates": archive_dates,
     }

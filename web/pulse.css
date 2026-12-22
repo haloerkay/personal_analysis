@@ -388,6 +388,9 @@ dialog .mini-btn,.outlink{margin:12px 8px 0 0}
 .trend-column h3{font-size:19px}
 .trend-column .between{padding-bottom:14px;border-bottom:2px solid var(--fg)}
 .trend-row{display:grid;grid-template-columns:24px 1fr auto;align-items:baseline;gap:9px;padding:14px 0;line-height:1.55;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.trend-summary{font-size:15px;line-height:1.8;background:var(--hover);padding:15px 16px;overflow-wrap:anywhere}
+.trend-summary strong{color:var(--accent);margin-right:12px;white-space:nowrap}
+.trend-original{font-size:14px;color:var(--soft);margin-left:12px}
 .trend-num,.trend-change{font-size:14px;color:var(--soft);white-space:nowrap}
 .trend-row:nth-of-type(-n+3) .trend-num,.trend-info,.trend-more,.trend-change.fresh,.trend-platforms .on{color:var(--accent);font-weight:600}
 .trend-change.rise{color:var(--up)}

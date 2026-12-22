@@ -34,12 +34,14 @@
 | [综合](https://haloerkay.github.io/personal_analysis/#hot) | 小红书、抖音热搜和 B 站。升降与前一北京时间自然日的末次样本对比。「新」表示昨日榜单未收录，缺少昨日样本时省略变化。 |
 | [抖音趋势](https://haloerkay.github.io/personal_analysis/#hot/douyin) | [飙升热点](https://okdata.online/zh/tools/hot-search/douyin/index-rising/)看讨论热度的变化，[热门挑战](https://okdata.online/zh/tools/hot-search/douyin/challenges/)看流行玩法和跟拍话题。 |
 | [爆款视频](https://haloerkay.github.io/personal_analysis/#hot/videos) | 合并[低粉爆款](https://okdata.online/zh/tools/hot-search/douyin/videos-low-fan/)和[高点赞率](https://okdata.online/zh/tools/hot-search/douyin/videos-high-like/)。同一视频保留两个名次，按最佳名次排序，也可单看一榜。播放量取自采样时刻。 |
-| [X 趋势](https://haloerkay.github.io/personal_analysis/#hot/x) | [全球](https://okdata.online/zh/tools/hot-search/x/)与[美国](https://okdata.online/zh/tools/hot-search/x/us/)分别排名，点击原词跳转到 X 搜索。 |
+| [X 趋势](https://haloerkay.github.io/personal_analysis/#hot/x) | [全球](https://okdata.online/zh/tools/hot-search/x/)与[美国](https://okdata.online/zh/tools/hot-search/x/us/)各有一段 AI 总结。热词中文在前、原词在后，点击按原词搜索 X。 |
 | [关注领域](https://haloerkay.github.io/personal_analysis/#hot/focus) | 从以上榜单和 B 站综合热门中筛选科技、财经话题，优先显示多平台共同热点。同一平台多榜只计一次。按标题、模型名及事件特征匹配站内报道。 |
+
+X 的 AI 总结只根据各自榜单的热词和排名归纳主题。构建时合并处理有更新的榜单，词条和排名相同时复用已有译名和总结。模型不可用时保留原词，榜单变动后不沿用旧总结。
 
 热词榜默认显示前 10 名，可展开至 50 名。页面时间为北京时间。每次构建刷新样本，单榜获取失败时沿用最近的有效记录。X 榜单超过 8 小时标记「延迟」，退出关注领域和新闻匹配，满 7 天停止展示。其他榜单满 48 小时停止展示。
 
-[采集脚本](../scripts/social_hot.py)读取 [okdata](https://okdata.online/zh/tools/hot-search/) 的 CSV、[JSON](https://okdata.online/data/trends/latest.json) 和榜单页 JSON-LD，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 筛选、归类、合并和对比，无需密钥。只保存榜单信息，视频链接指向原平台。最新样本保存在 `archive/social.json`，不参与简报选稿、新闻归档和飞书推送。
+[采集脚本](../scripts/social_hot.py)读取 [okdata](https://okdata.online/zh/tools/hot-search/) 的 CSV、[JSON](https://okdata.online/data/trends/latest.json) 和榜单页 JSON-LD，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 筛选、归类、合并、对比、翻译和总结。获取榜单无需密钥。只保存榜单信息，视频链接指向原平台。最新样本保存在 `archive/social.json`，不参与简报选稿、新闻归档和飞书推送。
 
 ## 归档恢复和质量监控
 
@@ -65,7 +67,7 @@
 
 同一次构建中，已配置的 Gemini 主备模型都返回 HTTP 429 后，当前批次和后续请求才会使用 [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)（官方调用名 `deepseek-flash`）。下一次构建从 Gemini 开始。超时、鉴权失败和未配置 Gemini 均不单独触发付费切换。
 
-简报分析、标题翻译、开源简介和热议翻译共享备用额度。默认每次构建最多请求 10 次，按实际用量计费。仓库 Actions 变量 `DEEPSEEK_MAX_CALLS` 设为 `0` 即可关闭。备用模型请求异常后，本次构建不再重试。工作流日志记录调用次数，未通过事实校验的结果不进入精选。
+简报分析、标题翻译、开源简介、热议翻译和 X 趋势解读共享备用额度。默认每次构建最多请求 10 次，按实际用量计费。仓库 Actions 变量 `DEEPSEEK_MAX_CALLS` 设为 `0` 即可关闭。备用模型请求异常后，本次构建不再重试。工作流日志记录调用次数，未通过事实校验的结果不进入精选。
 
 每天默认预留最多 30 次付费备用请求，可用 `DEEPSEEK_DAILY_CALLS` 调整，设为 0 可关闭。按北京时间自然日计数，失败调用也占用次数。Actions 在请求前将次数提交至 pulse-data 的 paid-calls.json，状态不可用则暂停付费请求。本机运行使用独立 SQLite 计数，不能与云端额度合并。次数上限不等于金额上限。
 

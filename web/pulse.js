@@ -880,7 +880,7 @@ function show(s){
  const relatedHot=social.focus.filter(g=>g.news.includes(s.id));
  if(relatedHot.length){
   container.append(el('h3','trend-discuss','平台讨论'));
-  for(const group of relatedHot.slice(0,3))container.append(el('p','',group.title),discussionLinks(group));
+  for(const group of relatedHot.slice(0,3))container.append(el('p','',group.title_zh||group.title),discussionLinks(group));
   container.append(socialCredit())
  }
  coverage(s,container);
@@ -1101,17 +1101,27 @@ function socialCredit(){
  for(const [txt,url] of [['okdata','https://okdata.online/zh/tools/hot-search/'],['CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']]){
   const a=el('a','',txt);a.href=url;a.rel='noopener noreferrer';a.target='_blank';line.append(a)
  }
- line.append(el('span','','榜单经筛选、合并与排名对比'));return line
+ line.append(el('span','','榜单经筛选、合并、排名对比，X 趋势另有翻译与总结'));return line
 }
 function chartColumn(id,name){
  const board=social.boards[id],box=el('section','trend-column'+(id===hotPlatform?' selected':''));
  const head=el('div','between'),label=el('h3','',name);
  head.append(label,el('span','mini',chartTime(id)));box.append(head);
  if(!board){box.append(el('p','empty','暂未更新'));return box}
+ if(board.summary){
+  const summary=el('p','trend-summary');
+  summary.append(el('strong','','AI 总结'),document.createTextNode(board.summary));
+  box.append(summary)
+ }
  const expanded=openCharts.has(id);
  for(const item of board.items.slice(0,expanded?50:10)){
   const link=trendLink(id,item.title,'');link.className='trend-row';
-  link.append(el('span','trend-num',String(item.rank).padStart(2,'0')),el('span','',item.title));
+  const title=el('span','',item.title_zh||item.title);
+  if(item.title_zh&&item.title_zh!==item.title){
+   const original=el('bdi','trend-original',item.title);
+   title.append(original)
+  }
+  link.append(el('span','trend-num',String(item.rank).padStart(2,'0')),title);
   const move=item.previous-item.rank;
   if(item.previous===null||item.previous&&move){
    const delta=el('span','trend-change '+(item.previous===null?'fresh':move>0?'rise':'fall'),
@@ -1203,7 +1213,7 @@ function renderHot(){
   for(const group of social.focus.filter(g=>!hotTopic||hotTopic===g.topic)){
    const row=el('div','trend-story'),info=el('div','trend-info'),primary=group.hits[0];
    info.append(el('span','',group.topic),el('span','mini',trendStamp(social.times[primary.board])));
-   const title=trendLink(primary.platform,primary.title,group.title,primary.video);title.className='trend-title';
+   const title=trendLink(primary.platform,primary.title,group.title_zh||group.title,primary.video);title.className='trend-title';
    row.append(info,title,discussionLinks(group));
    for(const id of group.news){
     const story=d.stories.find(s=>s.id===id);if(!story)continue;

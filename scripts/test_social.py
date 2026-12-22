@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from social_hot import CREDIT, CST, PLATFORMS, build, category, collect, daily, focus, page_board, parse, related
 
@@ -54,6 +54,53 @@ class SocialTests(unittest.TestCase):
         with patch("social_hot.fetch_raw_bytes", return_value=raw.replace(b"licenses/by", b"unknown")):
             with self.assertRaises(ValueError):
                 page_board(name, NOW)
+
+    def test_x_chinese_cache_by_region_and_rank(self):
+        def boards():
+            return {name: parse([{"rank": 1, "name": title}], NOW.isoformat(), NOW, name)
+                    for name, title in [("x", "#Bitcoin"), ("x-us", "Broncos"), ("douyin", "本地热词")]}
+
+        router = Mock()
+        router.generate.return_value = {
+            "x": {"titles": {"1": "比特币"}, "summary": "加密市场的比特币位居全球榜首。"},
+            "x-us": {"titles": {"1": "野马队"}, "summary": "橄榄球话题野马队排在美国榜首。"},
+        }
+        with tempfile.TemporaryDirectory() as root:
+            with patch("social_hot.collect", side_effect=lambda now: boards()):
+                first = build(Path(root), NOW, [], router)
+                second = build(Path(root), NOW+timedelta(hours=1), [], router)
+            router.generate.assert_called_once()
+            self.assertNotIn("本地热词", router.generate.call_args.args[0])
+            self.assertEqual(first["boards"], second["boards"])
+            self.assertEqual(second["focus"][0]["title_zh"], "比特币")
+            self.assertEqual(second["boards"]["x"]["items"][0]["title"], "#Bitcoin")
+            self.assertIn("野马队", second["boards"]["x-us"]["summary"])
+            changed = boards()
+            changed["x-us"]["items"][0]["title"] = "Cowboys"
+            router.generate.side_effect = TimeoutError
+            with patch("social_hot.collect", return_value=changed):
+                new = build(Path(root), NOW+timedelta(hours=2), [], router)["boards"]
+            self.assertNotIn("#Bitcoin", router.generate.call_args.args[0])
+            self.assertNotIn("summary", new["x-us"])
+            self.assertNotIn("title_zh", new["x-us"]["items"][0])
+            self.assertEqual(first["boards"]["x"], new["x"])
+
+    def test_x_bad_output_and_delayed_summary(self):
+        board = parse([{"rank": 1, "name": "ジャンフェス"}, {"rank": 3, "name": "BTC"}],
+                      (NOW-timedelta(days=2)).isoformat(), NOW, "x")
+        router = Mock()
+        router.generate.return_value = {
+            "x": {"titles": {"1": "跳跃嘉年华", "2": "不匹配", "3": "比特币<script>"},
+                  "summary": "今天的热点讨论以日本动漫为主。"}}
+        with tempfile.TemporaryDirectory() as root, patch("social_hot.collect", return_value={"x": board}):
+            data = build(Path(root), NOW, [], router)
+            self.assertTrue(board["delayed"])
+            self.assertEqual(data["focus"], [])
+            self.assertNotIn("summary", board)
+            self.assertEqual(board["items"][0]["title_zh"], "跳跃嘉年华")
+            self.assertNotIn("title_zh", board["items"][1])
+            router.generate.return_value = {"x": {"summary": "榜上出现了日本动漫活动和比特币两个话题。"}}
+            self.assertIn("summary", build(Path(root), NOW, [], router)["boards"]["x"])
 
     def test_x_freshness_and_platform_count(self):
         board = parse([{"rank": 1, "name": "#Bitcoin"}, {"rank": 2, "name": "ジャンフェス"}],
