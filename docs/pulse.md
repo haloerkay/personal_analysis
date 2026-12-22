@@ -26,6 +26,16 @@
 - [市场](https://haloerkay.github.io/personal_analysis/#market)提供全球行情、恐慌贪婪、ETF 净流量、稳定币市值、TVL、资金费率及加密热搜。点击行情卡片查看近期数据点、关注该标的或查询关联报道。行情和新闻的同时出现不代表因果关系。
 - [日历](https://haloerkay.github.io/personal_analysis/#future)按北京时间分日显示未来七天的官方日程，可按时间和公告来源筛选。按时间和星级查看金十经济指标的前值、预期、公布和修正值。
 
+## 平台热点
+
+[发现 → 热点](https://haloerkay.github.io/personal_analysis/#hot)的「平台热榜」按各平台原排名展示前 10 名，可展开至 50 名。升降对比前一北京时间自然日的末次样本。「新」指昨日榜单中没有该词条。缺少对照样本时省略变化。
+
+[小红书](https://okdata.online/zh/tools/hot-search/xiaohongshu/)通常每日采样，[抖音](https://okdata.online/zh/tools/hot-search/douyin/)和 [B 站](https://okdata.online/zh/tools/hot-search/bilibili/)通常每 4 小时采样。页面标注样本时间。随网页构建更新，单个平台失败时保留最近可用样本，构建时排除满 48 小时的记录。
+
+「关注领域」从三张主榜、抖音话题与飙升榜、B 站综合热门中筛选科技及财经话题，优先显示多平台共同热点。点击话题到原平台搜索，点击相关报道可查看站内新闻。匹配依据是标题、模型名称及事件特征，不包含全站关键词检索。热点单独保存在 `archive/social.json`，不参与简报选稿、新闻归档和飞书推送。
+
+[采集脚本](../scripts/social_hot.py)使用 okdata 公开的 CSV 和 [JSON](https://okdata.online/data/trends/latest.json) 数据集，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 选取热词、计算排名变化并合并同题。原帖、视频和评论不在该数据集的授权范围内。无需 API 密钥。
+
 ## 归档恢复和质量监控
 
 每日文件按日期和 ID 合并，保存替换前的中文修订至 archive/versions。分月检索数据存放于 archive/months。首页“内容质量与 AI 用量”汇总近期成功构建，信源状态显示失败的 HTTP 响应码。付费预算以预留计数为准，失败构建也可能已消耗额度。

@@ -28,6 +28,7 @@ from analyze_public import (
 )
 from events import calendar
 import products
+import social_hot
 from jin10_source import integrate as integrate_jin10
 from trending import trending
 from discovery import collect as collect_discovery
@@ -1241,6 +1242,7 @@ def main() -> None:
         "hot_ids": hot_ids,
         "hot_topics": hot_topics,
         "external_hot": external_hot,
+        "social": social_hot.build(archive_out, now, public_rows),
         "coin_trending": coin_trending,
         "archive_dates": archive_dates,
     }

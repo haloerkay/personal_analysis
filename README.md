@@ -13,7 +13,7 @@
 | [简报](https://haloerkay.github.io/personal_analysis/) | 每期最多 8 篇精选，附摘要、AI 简析和原文链接。往期早晚报保留发布时的内容。 |
 | [动态](https://haloerkay.github.io/personal_analysis/#feed) | 按时间排列的新闻流，包含未入选简报的报道。可按日期、信源和已读状态筛选，合并同题报道。 |
 | [AI 工具与产品](https://haloerkay.github.io/personal_analysis/#tools) | 近 30 天的模型发布、编程工具、Agent 和 MCP 更新，以及按输入价或输出价排序的 API 报价。 |
-| [发现](https://haloerkay.github.io/personal_analysis/#github) | GitHub 日榜与周榜、开发者讨论和研究论文。 |
+| [发现](https://haloerkay.github.io/personal_analysis/#github) | [小红书、抖音和 B 站热点](https://haloerkay.github.io/personal_analysis/#hot)、GitHub 榜单、开发者讨论和研究论文。 |
 | [市场](https://haloerkay.github.io/personal_analysis/#market) | 全球行情、ETF 资金流和加密市场指标。点击标的查看走势与相关报道。 |
 | [日历](https://haloerkay.github.io/personal_analysis/#future) | 未来七天的财经日程，按北京时间排列。经济指标列出前值、预期、公布值和修正值。 |
 
@@ -97,6 +97,7 @@ python3 scripts/test_acceptance.py
 python3 scripts/test_slots.py
 python3 scripts/test_pulse.py
 python3 scripts/test_products.py
+python3 scripts/test_social.py
 node --check web/pulse.js
 node scripts/test_archive.mjs
 ```
@@ -109,6 +110,6 @@ node scripts/test_archive.mjs
 
 ## 许可
 
-项目代码和原创文档采用 [MITNC-1.0（MIT + No Claude）](LICENSE)，允许商用。授权范围不包括 Anthropic 及第 2 条列明的其他主体。第三方新闻和行情数据沿用各自的授权条款。
+项目代码和原创文档采用 [MITNC-1.0（MIT + No Claude）](LICENSE)，允许商用。授权范围不包括 Anthropic 及第 2 条列明的其他主体。[热点榜单](docs/pulse.md#平台热点)来自 okdata，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 筛选、归类和对比。第三方新闻和行情数据沿用各自的授权条款。
 
 © 2026 [haloerkay](https://github.com/haloerkay)

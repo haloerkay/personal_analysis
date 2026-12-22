@@ -61,11 +61,11 @@ function weekdayLabel(dayStr){
 let todayCST=getTodayCST();
 const deepTabs=['tools','github','future','market'];
 const tabs=[...deepTabs,'feed'];
-let view=tabs.includes(location.hash.slice(1))?location.hash.slice(1):'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
+let view=location.hash==='#hot'?'github':tabs.includes(location.hash.slice(1))?location.hash.slice(1):'brief',cat=-1,src='',topicQuery='',mGroup='all',limit=12,expanded=false,saved=[],readIds=new Set(),timer;
 let dateMode='day',selectedDate=todayCST,feedSort='time';
 let loadingArchive=false,archiveIndex=d.archive_dates||[],archiveCache=new Map();
 let calOpen=false,calYear=Number(todayCST.slice(0,4)),calMonth=Number(todayCST.slice(5,7));
-let discovery='repos',edition=null,editionRequest=0;
+let discovery=location.hash==='#hot'?'hot':'repos',edition=null,editionRequest=0;
 const currentBrief=()=>edition||d;
 const dayNames={week:'近 7 日',rolling:'近 24 小时'};
 const pendingDays=new Map(),failedDays=new Set();
@@ -873,6 +873,12 @@ function show(s){
   if(!url)continue;
   const link=el('a','outlink',label+' 讨论 ↗');link.href=url;link.target='_blank';link.rel='noopener noreferrer';container.append(link);
  }
+ const relatedHot=social.focus.filter(g=>g.news.includes(s.id));
+ if(relatedHot.length){
+  container.append(el('h3','trend-discuss','平台讨论'));
+  for(const group of relatedHot.slice(0,3))container.append(el('p','',group.title),discussionLinks(group));
+  container.append(socialCredit())
+ }
  coverage(s,container);
  const foot=el('div','rowfoot'),actions=el('div','modal-actions');
  const copyAll=el('button','sec-btn',s.analysis?'复制分析':hasSummary(s)?'复制摘要':'复制标题');copyAll.type='button';
@@ -1045,13 +1051,124 @@ function renderTools(){
  if(!$('ratesPanel').hidden)renderRates(prices,products,full);
 }
 
+const platforms={xiaohongshu:'小红书',douyin:'抖音',bilibili:'B站'};
+const boardNames={'douyin-index-rising':'抖音飙升','douyin-index-topics':'抖音话题','bilibili-videos':'B站热门'};
+const social=d.social||{boards:{},focus:[],times:{}};
+const openCharts=new Set();
+let hotPlatform='xiaohongshu',hotMode='charts',hotTopic='';
+
+function trendLink(platform,title,label){
+ const link=el('a','',label);
+ const prefix={xiaohongshu:'https://www.xiaohongshu.com/search_result?keyword=',douyin:'https://www.douyin.com/search/',bilibili:'https://search.bilibili.com/all?keyword='};
+ link.href=prefix[platform]+encodeURIComponent(title);
+ link.target='_blank';link.rel='noopener noreferrer';return link
+}
+function trendStamp(at){
+ if(!at)return '';
+ return at.slice(5,16).replace('T',' ')
+}
+function discussionLinks(group){
+ const row=el('div','trend-links');
+ for(const hit of group.hits){
+  const link=trendLink(hit.platform,hit.title,(boardNames[hit.board]||platforms[hit.platform])+' #'+hit.rank+' ↗');
+  link.title=hit.title+' · '+trendStamp(social.times[hit.board]);
+  row.append(link)
+ }
+ return row
+}
+function socialCredit(){
+ const line=el('div','trend-credit mini');
+ for(const [txt,url] of [['okdata','https://okdata.online/zh/tools/hot-search/'],['CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']]){
+  const a=el('a','',txt);a.href=url;a.rel='noopener noreferrer';a.target='_blank';line.append(a)
+ }
+ line.append(el('span','','榜单经筛选、合并与排名对比'));return line
+}
+function chartColumn(id,name){
+ const board=social.boards[id],box=el('section','trend-column'+(id===hotPlatform?' selected':''));
+ const head=el('div','between'),label=el('h3','',name);
+ head.append(label,el('span','mini',trendStamp(board?.at)));box.append(head);
+ if(!board){box.append(el('p','empty','暂未更新'));return box}
+ const expanded=openCharts.has(id);
+ for(const item of board.items.slice(0,expanded?50:10)){
+  const link=trendLink(id,item.title,'');link.className='trend-row';
+  link.append(el('span','trend-num',String(item.rank).padStart(2,'0')),el('span','',item.title));
+  const move=item.previous-item.rank;
+  if(item.previous===null||item.previous&&move){
+   const delta=el('span','trend-change '+(item.previous===null?'fresh':move>0?'rise':'fall'),
+    item.previous===null?'新':(move>0?'↑':'↓')+Math.abs(move));
+   delta.title=item.previous?'昨日第 '+item.previous+' 名':'昨日未上榜';
+   link.append(delta)
+  }
+  box.append(link)
+ }
+ if(board.items.length>10){
+  const more=el('button','trend-more',expanded?'收起 ↑':'查看前 '+Math.min(50,board.items.length)+' 条 ↓');
+  more.setAttribute('aria-expanded',String(expanded));
+  more.onclick=()=>{
+   if(expanded)openCharts.delete(id);else openCharts.add(id);
+   const next=chartColumn(id,name);box.replaceWith(next);
+   next.querySelector('.trend-more').focus({preventScroll:true});
+   if(expanded)next.scrollIntoView({block:'start'})
+  };
+  box.append(more)
+ }
+ return box
+}
+function renderHot(){
+ const panel=$('hotPanel'),top=el('div','between trend-top'),toggle=el('div','seg');
+ panel.replaceChildren(top);top.append(toggle);
+ for(const [mode,text] of [['charts','平台热榜'],['focus','关注领域']]){
+  const b=el('button',mode===hotMode?'on':'',text);b.setAttribute('aria-pressed',String(mode===hotMode));
+  b.onclick=()=>{hotMode=mode;renderHot()};toggle.append(b)
+ }
+ if(hotMode==='charts'){
+  if(Object.values(social.boards).some(b=>b.items.some(i=>'previous' in i)))top.append(el('span','mini','排名较昨日'));
+  const grid=el('div','trend-grid'),mobile=el('div','trend-platforms');
+  for(const [id,name] of Object.entries(platforms)){
+   const b=el('button',id===hotPlatform?'on':'',name);
+   b.setAttribute('aria-pressed',String(id===hotPlatform));
+   b.onclick=()=>{hotPlatform=id;renderHot()};mobile.append(b);
+   grid.append(chartColumn(id,name))
+  }
+  const stamp=el('span','mini',trendStamp(social.boards[hotPlatform]?.at));
+  mobile.append(stamp);panel.append(mobile,grid)
+ }else{
+  const filter=el('select','mini-btn');filter.setAttribute('aria-label','筛选关注领域');
+  filter.add(new Option('全部领域',''));
+  for(const topic of new Set(social.focus.map(g=>g.topic)))filter.add(new Option(topic,topic));
+  filter.value=hotTopic;filter.onchange=()=>{hotTopic=filter.value;renderHot()};top.append(filter);
+  const list=el('div','trend-focus');
+  for(const group of social.focus.filter(g=>!hotTopic||hotTopic===g.topic)){
+   const row=el('div','trend-story'),info=el('div','trend-info'),primary=group.hits[0];
+   info.append(el('span','',group.topic),el('span','mini',trendStamp(social.times[primary.board])));
+   const title=trendLink(primary.platform,primary.title,group.title);title.className='trend-title';
+   row.append(info,title,discussionLinks(group));
+   for(const id of group.news){
+    const story=d.stories.find(s=>s.id===id);if(!story)continue;
+    const b=el('button','trend-news','相关报道 · '+story.title);b.onclick=()=>show(story);row.append(b)
+   }
+   list.append(row)
+  }
+  if(!list.childElementCount)list.append(el('p','empty','本期暂无相关热点'));
+  panel.append(list)
+ }
+ panel.append(socialCredit())
+}
+
 let period='daily',order='gain';
 function renderProjects(){
  for(const btn of $('discoverTabs').children){
   btn.classList.toggle('on',btn.dataset.mode===discovery);
-  btn.onclick=()=>{discovery=btn.dataset.mode;renderProjects()};
+  btn.setAttribute('aria-pressed',String(btn.dataset.mode===discovery));
+  btn.onclick=()=>{
+   discovery=btn.dataset.mode;
+   history.replaceState(null,'',discovery==='hot'?'#hot':'#github');
+   renderProjects()
+  };
  }
- $('reposPanel').hidden=discovery!=='repos';$('externalHotPanel').hidden=discovery!=='community';$('researchList').hidden=['repos','community'].includes(discovery);
+ $('hotPanel').hidden=discovery!=='hot';
+ $('reposPanel').hidden=discovery!=='repos';$('externalHotPanel').hidden=discovery!=='community';$('researchList').hidden=['repos','community','hot'].includes(discovery);
+ if(discovery==='hot'){renderHot();return}
  if(discovery==='community'){renderExternalHotPanel();return}
  if($('researchList').hidden===false){
   const papers=discovery==='research'?d.stories.filter(s=>s.kind==='研究'):
@@ -1197,7 +1314,7 @@ $('allNews').onclick=()=>{
  for(const key in filters)filters[key]=false;
 };
 $('nav').onclick=e=>{if(e.target.dataset.view){
- if(e.isTrusted&&e.target.dataset.view!==view)history.pushState(null,'',location.pathname+location.search+(e.target.dataset.view==='brief'?'':'#'+e.target.dataset.view));
+ if(e.isTrusted&&e.target.dataset.view!==view)history.pushState(null,'',location.pathname+location.search+(e.target.dataset.view==='brief'?'':e.target.dataset.view==='github'&&discovery==='hot'?'#hot':'#'+e.target.dataset.view));
  archiveSearch=null;window.scrollTo(0,0);view=e.target.dataset.view;cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()}};
 $('savedBtn').onclick=()=>{window.scrollTo(0,0);view=(view==='saved'?'brief':'saved');cat=-1;src='';topicQuery='';limit=12;$('search').value='';$('searchBox').hidden=true;render()};
 $('searchOpen').onclick=()=>{if(view==='tools'){$('toolQuery').focus();return}if(view==='brief'||deepTabs.includes(view)){archiveSearch=null;openSearch('');return}$('searchBox').hidden=false;$('search').focus();$('searchBox').scrollIntoView({block:'nearest'})};
@@ -1215,7 +1332,9 @@ async function share(text,okMsg='已复制链接'){try{await navigator.clipboard
 $('share').onclick=()=>share(location.protocol==='file:'?'https://haloerkay.github.io/personal_analysis/':location.href,'已复制页面链接');
 
 window.addEventListener('hashchange',()=>{
- const dest=location.hash.slice(1);
+ let dest=location.hash.slice(1);
+ if(dest==='hot'){dest='github';discovery='hot'}
+ else if(dest==='github'&&discovery==='hot')discovery='repos';
  if(tabs.includes(dest))$('nav').querySelector('[data-view="'+dest+'"]').click();
  else if(tabs.includes(view))$('nav').querySelector('[data-view="brief"]').click();
 });
